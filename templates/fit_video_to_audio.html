@@ -1,0 +1,348 @@
+{% extends "base.html" %}
+
+{% block title %}Ajustar Vídeo ao Áudio - Videos Tools{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="{{ url_for('index') }}" class="back-link">← Voltar ao Menu</a>
+    <h1 class="page-title">⚡ Ajustar Vídeo ao Áudio</h1>
+    <p class="page-description">Comprime cada compartimento de vídeo para que sua duração seja igual à do áudio correspondente, eliminando os gaps e reduzindo a duração total do projeto</p>
+</div>
+
+<!-- Step Indicator -->
+<div class="steps">
+    <div class="step {% if step == 'upload' %}active{% elif step in ['preview', 'result'] %}completed{% endif %}">
+        <div class="step-number">1</div>
+        <div class="step-label">Selecionar</div>
+    </div>
+    <div class="step-line {% if step in ['preview', 'result'] %}completed{% endif %}"></div>
+    <div class="step {% if step == 'preview' %}active{% elif step == 'result' %}completed{% endif %}">
+        <div class="step-number">2</div>
+        <div class="step-label">Visualizar</div>
+    </div>
+    <div class="step-line {% if step == 'result' %}completed{% endif %}"></div>
+    <div class="step {% if step == 'result' %}active{% endif %}">
+        <div class="step-number">3</div>
+        <div class="step-label">Resultado</div>
+    </div>
+</div>
+
+{% if step == 'upload' %}
+<div class="card upload-card">
+    <form action="{{ url_for('fit_video_upload') }}" method="post">
+        <div class="form-group">
+            <label class="form-label">Caminho do arquivo draft_content.json</label>
+            <input type="text" name="file_path" class="form-input"
+                   placeholder="C:\Users\...\CapCut\...\draft_content.json" required>
+        </div>
+
+        <div class="info-box">
+            <div class="info-icon">💡</div>
+            <div class="info-content">
+                <strong>Como funciona:</strong><br>
+                Para cada segmento de áudio (TTS), o algoritmo define um <em>compartimento</em> que vai do início
+                desse áudio até o início do próximo. O vídeo dentro do compartimento é acelerado para que sua
+                duração fique igual à do áudio, eliminando o gap. O projeto final fica com a duração total do áudio.
+            </div>
+        </div>
+
+        <div class="info-box" style="margin-top:12px;">
+            <div class="info-icon">📍</div>
+            <div class="info-content">
+                <strong>Onde encontrar:</strong><br>
+                <code>C:\Users\[usuario]\AppData\Local\CapCut\User Data\Projects\com.lveditor.draft\[id_projeto]\draft_content.json</code>
+            </div>
+        </div>
+
+        <div class="upload-actions">
+            <button type="submit" class="btn btn-primary btn-lg">
+                📂 Carregar Projeto
+            </button>
+        </div>
+    </form>
+</div>
+
+{% elif step == 'preview' %}
+<div class="card preview-card">
+    <div class="preview-header">
+        <h3>📊 Análise do Projeto</h3>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-value">{{ info.audio_segments_count }}</div>
+            <div class="stat-label">Compartimentos</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">{{ "%.1f"|format(info.project_duration_seconds) }}s</div>
+            <div class="stat-label">Duração Atual</div>
+        </div>
+        <div class="stat-card highlight-card">
+            <div class="stat-value">{{ "%.1f"|format(info.new_duration_seconds) }}s</div>
+            <div class="stat-label">Nova Duração</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value success-val">-{{ "%.1f"|format(info.reduction_seconds) }}s</div>
+            <div class="stat-label">Redução</div>
+        </div>
+    </div>
+
+    <!-- Per-section table -->
+    <div class="section-table-wrap">
+        <h4>Velocidade calculada por compartimento</h4>
+        <table class="section-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Compartimento (timeline atual)</th>
+                    <th>Duração vídeo</th>
+                    <th>Duração áudio</th>
+                    <th>Gap eliminado</th>
+                    <th>Velocidade</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sec in info.sections %}
+                <tr>
+                    <td>{{ loop.index }}</td>
+                    <td>{{ "%.2f"|format(sec.section_start_s) }}s → {{ "%.2f"|format(sec.section_end_s) }}s</td>
+                    <td>{{ "%.2f"|format(sec.section_dur_s) }}s</td>
+                    <td>{{ "%.2f"|format(sec.audio_dur_s) }}s</td>
+                    <td class="gap-col">{{ "%.2f"|format(sec.gap_s) }}s</td>
+                    <td class="speed-col {% if sec.speed > 1.05 %}speed-fast{% endif %}">{{ sec.speed }}x</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="warning-box">
+        <div class="warning-icon">⚠️</div>
+        <div class="warning-content">
+            <strong>Atenção:</strong> Esta operação modifica o arquivo original e reposiciona
+            os segmentos de áudio e legendas. Um backup é criado automaticamente.
+        </div>
+    </div>
+
+    <form action="{{ url_for('fit_video_process') }}" method="post">
+        <div class="edit-actions">
+            <a href="{{ url_for('fit_video_to_audio') }}" class="btn btn-secondary">Cancelar</a>
+            <button type="submit" class="btn btn-primary btn-lg">
+                ⚡ Aplicar Ajuste
+            </button>
+        </div>
+    </form>
+</div>
+
+{% elif step == 'result' %}
+<div class="card result-card">
+    <div class="success-icon">✓</div>
+    <h2 class="success-title">Vídeo Ajustado com Sucesso!</h2>
+
+    <div class="result-stats">
+        <div class="result-stat">
+            <span class="result-label">Segmentos anteriores:</span>
+            <span class="result-value">{{ result.old_segments }}</span>
+        </div>
+        <div class="result-stat">
+            <span class="result-label">Novos segmentos criados:</span>
+            <span class="result-value highlight">{{ result.new_segments }}</span>
+        </div>
+        <div class="result-stat">
+            <span class="result-label">Duração anterior:</span>
+            <span class="result-value">{{ "%.2f"|format(result.old_duration_seconds) }}s ({{ "%.1f"|format(result.old_duration_seconds / 60) }} min)</span>
+        </div>
+        <div class="result-stat">
+            <span class="result-label">Nova duração:</span>
+            <span class="result-value highlight">{{ "%.2f"|format(result.new_duration_seconds) }}s ({{ "%.1f"|format(result.new_duration_seconds / 60) }} min)</span>
+        </div>
+        <div class="result-stat">
+            <span class="result-label">Redução total:</span>
+            <span class="result-value success">-{{ "%.2f"|format(result.reduction_seconds) }}s</span>
+        </div>
+    </div>
+
+    {% if result.sections %}
+    <div class="adjustments-preview">
+        <h4>Velocidade aplicada por compartimento:</h4>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Vídeo (fonte)</th>
+                        <th>Áudio (timeline)</th>
+                        <th>Velocidade</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sec in result.sections %}
+                    <tr>
+                        <td>{{ sec.num }}</td>
+                        <td>{{ "%.2f"|format(sec.source_seconds) }}s</td>
+                        <td>{{ "%.2f"|format(sec.audio_seconds) }}s</td>
+                        <td class="{% if sec.speed > 1.05 %}speed-fast{% else %}speed-normal{% endif %}">{{ sec.speed }}x</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="backup-info">
+        <span class="backup-icon">💾</span>
+        <span>Backup salvo em: <code>{{ backup_path }}</code></span>
+    </div>
+
+    <div class="download-actions">
+        <a href="{{ url_for('fit_video_to_audio') }}" class="btn btn-secondary">
+            🔄 Processar Outro Projeto
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<style>
+    .upload-card, .preview-card, .result-card {
+        max-width: 900px;
+        margin: 0 auto;
+    }
+
+    .info-box, .warning-box {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 16px;
+        border-radius: 12px;
+        margin: 20px 0;
+    }
+
+    .info-box {
+        background: rgba(0, 212, 170, 0.08);
+        border: 1px solid rgba(0, 212, 170, 0.2);
+    }
+
+    .warning-box {
+        background: rgba(245, 158, 11, 0.1);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+
+    .info-icon, .warning-icon { font-size: 1.5rem; }
+
+    .info-content, .warning-content {
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+        line-height: 1.6;
+    }
+
+    .info-content code, .backup-info code {
+        background: var(--bg-tertiary);
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.82rem;
+        word-break: break-all;
+    }
+
+    .preview-header { margin-bottom: 24px; }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+
+    .stat-card {
+        background: var(--bg-tertiary);
+        border-radius: 12px;
+        padding: 20px;
+        text-align: center;
+    }
+
+    .highlight-card {
+        border: 1px solid rgba(0, 212, 170, 0.3);
+    }
+
+    .stat-value {
+        font-size: 1.8rem;
+        font-weight: 700;
+        color: var(--accent-primary);
+        margin-bottom: 4px;
+    }
+
+    .success-val { color: var(--success) !important; }
+    .stat-label { font-size: 0.82rem; color: var(--text-secondary); }
+
+    .section-table-wrap { margin: 24px 0; }
+    .section-table-wrap h4 { margin-bottom: 12px; color: var(--text-secondary); font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    .section-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+    }
+
+    .section-table th, .section-table td {
+        padding: 10px 14px;
+        text-align: left;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .section-table th { color: var(--text-secondary); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+
+    .gap-col { color: #f59e0b; font-family: 'JetBrains Mono', monospace; }
+    .speed-col { font-family: 'JetBrains Mono', monospace; font-weight: 600; }
+    .speed-fast { color: #f59e0b !important; }
+    .speed-normal { color: var(--text-secondary); font-family: 'JetBrains Mono', monospace; }
+
+    .result-card { text-align: center; }
+
+    .result-stats {
+        background: var(--bg-tertiary);
+        border-radius: 12px;
+        padding: 24px;
+        margin: 24px 0;
+        text-align: left;
+    }
+
+    .result-stat {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .result-stat:last-child { border-bottom: none; }
+    .result-label { color: var(--text-secondary); }
+    .result-value { font-weight: 600; font-family: 'JetBrains Mono', monospace; }
+    .result-value.highlight { color: var(--accent-primary); }
+    .result-value.success { color: var(--success); }
+
+    .adjustments-preview { margin: 24px 0; text-align: left; }
+    .adjustments-preview h4 { margin-bottom: 12px; }
+
+    .backup-info {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 16px;
+        background: var(--bg-tertiary);
+        border-radius: 8px;
+        margin: 24px 0;
+        font-size: 0.9rem;
+    }
+
+    .upload-actions, .download-actions { margin-top: 24px; text-align: center; }
+
+    .edit-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        margin-top: 24px;
+        padding-top: 24px;
+        border-top: 1px solid var(--border-color);
+    }
+</style>
+{% endblock %}

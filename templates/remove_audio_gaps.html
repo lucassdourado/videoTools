@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+
+{% block title %}Remover Gaps de Áudio - Videos Tools{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="{{ url_for('index') }}" class="back-link">← Voltar ao Menu</a>
+    <h1 class="page-title">🔊 Remover Gaps de Áudio</h1>
+    <p class="page-description">Remove espaços vazios entre áudios em projetos CapCut e ajusta legendas automaticamente</p>
+</div>
+
+<!-- Step Indicator -->
+<div class="steps">
+    <div class="step {% if step == 'upload' %}active{% elif step in ['preview', 'result'] %}completed{% endif %}">
+        <div class="step-number">1</div>
+        <div class="step-label">Selecionar</div>
+    </div>
+    <div class="step-line {% if step in ['preview', 'result'] %}completed{% endif %}"></div>
+    <div class="step {% if step == 'preview' %}active{% elif step == 'result' %}completed{% endif %}">
+        <div class="step-number">2</div>
+        <div class="step-label">Visualizar</div>
+    </div>
+    <div class="step-line {% if step == 'result' %}completed{% endif %}"></div>
+    <div class="step {% if step == 'result' %}active{% endif %}">
+        <div class="step-number">3</div>
+        <div class="step-label">Resultado</div>
+    </div>
+</div>
+
+{% if step == 'upload' %}
+<!-- Upload Step -->
+<div class="card upload-card">
+    <form action="{{ url_for('remove_gaps_upload') }}" method="post" id="uploadForm">
+        <div class="form-group">
+            <label class="form-label">Caminho do arquivo draft_content.json</label>
+            <input type="text" name="file_path" class="form-input" 
+                   placeholder="C:\Users\...\CapCut\...\draft_content.json" required>
+        </div>
+        
+        <div class="info-box">
+            <div class="info-icon">📍</div>
+            <div class="info-content">
+                <strong>Onde encontrar:</strong><br>
+                <code>C:\Users\[usuario]\AppData\Local\CapCut\User Data\Projects\com.lveditor.draft\[id_projeto]\draft_content.json</code>
+            </div>
+        </div>
+        
+        <div class="upload-actions">
+            <button type="submit" class="btn btn-primary btn-lg">
+                📂 Carregar Projeto
+            </button>
+        </div>
+    </form>
+</div>
+
+{% elif step == 'preview' %}
+<!-- Preview Step -->
+<div class="card preview-card">
+    <div class="preview-header">
+        <h3>📊 Informações do Projeto</h3>
+    </div>
+    
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-value">{{ info.audio_tracks_count }}</div>
+            <div class="stat-label">Tracks de Áudio</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">{{ info.audio_segments_count }}</div>
+            <div class="stat-label">Segmentos de Áudio</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">{{ info.text_segments_count }}</div>
+            <div class="stat-label">Legendas</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">{{ "%.1f"|format(info.duration_seconds / 60) }} min</div>
+            <div class="stat-label">Duração Atual</div>
+        </div>
+    </div>
+    
+    <div class="warning-box">
+        <div class="warning-icon">⚠️</div>
+        <div class="warning-content">
+            <strong>Atenção:</strong> Esta operação irá modificar o arquivo original. 
+            Um backup será criado automaticamente antes de qualquer alteração.
+        </div>
+    </div>
+    
+    <form action="{{ url_for('remove_gaps_process') }}" method="post">
+        <div class="edit-actions">
+            <a href="{{ url_for('remove_audio_gaps') }}" class="btn btn-secondary">Cancelar</a>
+            <button type="submit" class="btn btn-primary btn-lg">
+                🚀 Remover Gaps
+            </button>
+        </div>
+    </form>
+</div>
+
+{% elif step == 'result' %}
+<!-- Result Step -->
+<div class="card result-card">
+    <div class="success-icon">✓</div>
+    <h2 class="success-title">Gaps Removidos com Sucesso!</h2>
+    
+    <div class="result-stats">
+        <div class="result-stat">
+            <span class="result-label">Ajustes realizados:</span>
+            <span class="result-value">{{ result.adjustments_count }}</span>
+        </div>
+        <div class="result-stat">
+            <span class="result-label">Tracks consolidadas:</span>
+            <span class="result-value">{{ result.audio_tracks_consolidated }} → 1</span>
+        </div>
+        <div class="result-stat">
+            <span class="result-label">Gaps removidos:</span>
+            <span class="result-value highlight">{{ "%.2f"|format(result.total_gap_removed_seconds) }}s</span>
+        </div>
+        <div class="result-stat">
+            <span class="result-label">Duração anterior:</span>
+            <span class="result-value">{{ "%.2f"|format(result.old_duration_seconds) }}s ({{ "%.1f"|format(result.old_duration_seconds / 60) }} min)</span>
+        </div>
+        <div class="result-stat">
+            <span class="result-label">Nova duração:</span>
+            <span class="result-value">{{ "%.2f"|format(result.new_duration_seconds) }}s ({{ "%.1f"|format(result.new_duration_seconds / 60) }} min)</span>
+        </div>
+        <div class="result-stat">
+            <span class="result-label">Redução:</span>
+            <span class="result-value success">{{ "%.2f"|format(result.reduction_seconds) }}s</span>
+        </div>
+    </div>
+    
+    {% if result.adjustments %}
+    <div class="adjustments-preview">
+        <h4>Primeiros ajustes realizados:</h4>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Áudio</th>
+                        <th>Legenda</th>
+                        <th>Antes</th>
+                        <th>Depois</th>
+                        <th>Gap Removido</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for adj in result.adjustments %}
+                    <tr>
+                        <td><code>{{ adj.audio_id }}</code></td>
+                        <td><code>{{ adj.text_id }}</code></td>
+                        <td>{{ "%.2f"|format(adj.old_start) }}s</td>
+                        <td>{{ "%.2f"|format(adj.new_start) }}s</td>
+                        <td class="gap-removed">{{ "%.2f"|format(adj.gap_removed) }}s</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+    
+    <div class="backup-info">
+        <span class="backup-icon">💾</span>
+        <span>Backup salvo em: <code>{{ backup_path }}</code></span>
+    </div>
+    
+    <div class="download-actions">
+        <a href="{{ url_for('remove_audio_gaps') }}" class="btn btn-secondary">
+            🔄 Processar Outro Projeto
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<style>
+    .upload-card, .preview-card, .result-card {
+        max-width: 800px;
+        margin: 0 auto;
+    }
+    
+    .info-box, .warning-box {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 16px;
+        border-radius: 12px;
+        margin: 20px 0;
+    }
+    
+    .info-box {
+        background: rgba(0, 212, 170, 0.08);
+        border: 1px solid rgba(0, 212, 170, 0.2);
+    }
+    
+    .warning-box {
+        background: rgba(245, 158, 11, 0.1);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+    
+    .info-icon, .warning-icon {
+        font-size: 1.5rem;
+    }
+    
+    .info-content, .warning-content {
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+        line-height: 1.6;
+    }
+    
+    .info-content code, .backup-info code {
+        background: var(--bg-tertiary);
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.85rem;
+        word-break: break-all;
+    }
+    
+    .preview-header {
+        margin-bottom: 24px;
+    }
+    
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 16px;
+        margin-bottom: 24px;
+    }
+    
+    .stat-card {
+        background: var(--bg-tertiary);
+        border-radius: 12px;
+        padding: 20px;
+        text-align: center;
+    }
+    
+    .stat-value {
+        font-size: 2rem;
+        font-weight: 700;
+        color: var(--accent-primary);
+        margin-bottom: 4px;
+    }
+    
+    .stat-label {
+        font-size: 0.85rem;
+        color: var(--text-secondary);
+    }
+    
+    .result-card {
+        text-align: center;
+    }
+    
+    .result-stats {
+        background: var(--bg-tertiary);
+        border-radius: 12px;
+        padding: 24px;
+        margin: 24px 0;
+        text-align: left;
+    }
+    
+    .result-stat {
+        display: flex;
+        justify-content: space-between;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--border-color);
+    }
+    
+    .result-stat:last-child {
+        border-bottom: none;
+    }
+    
+    .result-label {
+        color: var(--text-secondary);
+    }
+    
+    .result-value {
+        font-weight: 600;
+        font-family: 'JetBrains Mono', monospace;
+    }
+    
+    .result-value.highlight {
+        color: var(--accent-primary);
+    }
+    
+    .result-value.success {
+        color: var(--success);
+    }
+    
+    .adjustments-preview {
+        margin: 24px 0;
+        text-align: left;
+    }
+    
+    .adjustments-preview h4 {
+        margin-bottom: 12px;
+    }
+    
+    .gap-removed {
+        color: var(--success);
+    }
+    
+    .backup-info {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 16px;
+        background: var(--bg-tertiary);
+        border-radius: 8px;
+        margin: 24px 0;
+        font-size: 0.9rem;
+    }
+    
+    .upload-actions, .download-actions {
+        margin-top: 24px;
+        text-align: center;
+    }
+    
+    .edit-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        margin-top: 24px;
+        padding-top: 24px;
+        border-top: 1px solid var(--border-color);
+    }
+</style>
+{% endblock %}
+
+

@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Conversor de Texto para SRT</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            max-width: 900px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        .subtitle {
+            color: #666;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .section {
+            margin-bottom: 25px;
+        }
+
+        label {
+            display: block;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 8px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 150px;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            resize: vertical;
+            transition: border-color 0.3s;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .input-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .input-field {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .input-field input {
+            padding: 10px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        .input-field input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        button {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .btn-secondary:hover {
+            background: #e0e0e0;
+            transform: translateY(-2px);
+        }
+
+        .btn-success {
+            background: #10b981;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #059669;
+            transform: translateY(-2px);
+        }
+
+        #output {
+            background: #f8f9fa;
+        }
+
+        .info-box {
+            background: #e3f2fd;
+            border-left: 4px solid #2196f3;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            color: #333;
+        }
+
+        .info-box strong {
+            color: #1976d2;
+        }
+
+        @media (max-width: 600px) {
+            .container {
+                padding: 20px;
+            }
+
+            .input-group {
+                grid-template-columns: 1fr;
+            }
+
+            .buttons {
+                flex-direction: column;
+            }
+
+            button {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📝 Conversor de Texto para SRT</h1>
+        <p class="subtitle">Converta suas linhas de texto para o formato de legendas SRT</p>
+
+        <div class="info-box">
+            <strong>Como usar:</strong> Digite ou cole suas linhas de texto abaixo. 
+            Frases longas serão automaticamente divididas em legendas menores. 
+            A duração é calculada baseada na velocidade de narração configurada.
+        </div>
+
+        <div class="section">
+            <label for="input">Texto de Entrada (uma linha por legenda):</label>
+            <textarea id="input" placeholder="Digite aqui suas linhas de texto...&#10;Cada linha será uma legenda&#10;Pressione Enter para adicionar mais linhas"></textarea>
+        </div>
+
+        <div class="input-group">
+            <div class="input-field">
+                <label for="maxChars">Máximo de caracteres por legenda:</label>
+                <input type="number" id="maxChars" value="400" min="30" max="400" step="5">
+                <small style="color: #666; font-size: 12px; margin-top: 4px;">Padrão: 60-80 caracteres</small>
+            </div>
+            <div class="input-field">
+                <label for="charsPerSecond">Velocidade de narração (caracteres/segundo):</label>
+                <input type="number" id="charsPerSecond" value="12" min="10" max="25" step="1">
+                <small style="color: #666; font-size: 12px; margin-top: 4px;">Ajuste conforme sua narração</small>
+            </div>
+        </div>
+        <div class="input-group">
+            <div class="input-field">
+                <label for="gap">Intervalo entre legendas (segundos):</label>
+                <input type="number" id="gap" value="1.5" min="0" step="0.1">
+            </div>
+            <div class="input-field">
+                <label for="minDuration">Duração mínima (segundos):</label>
+                <input type="number" id="minDuration" value="1.0" min="0.5" max="3" step="0.1">
+            </div>
+        </div>
+
+        <div class="buttons" style="margin-bottom: 20px;">
+            <button class="btn-primary" onclick="convertToSRT()">
+                🔄 Converter para SRT
+            </button>
+        </div>
+
+        <div class="section">
+            <label for="output">Resultado SRT:</label>
+            <textarea id="output" readonly placeholder="O resultado aparecerá aqui..."></textarea>
+        </div>
+
+        <div class="input-field" style="margin-bottom: 15px;">
+            <label for="fileName">Nome do arquivo (sem extensão):</label>
+            <input type="text" id="fileName" value="legendas" placeholder="Digite o nome do arquivo">
+        </div>
+
+        <div class="buttons">
+            <button class="btn-success" onclick="copyToClipboard()">
+                📋 Copiar
+            </button>
+            <button class="btn-secondary" onclick="downloadSRT()">
+                ⬇️ Download .srt
+            </button>
+        </div>
+    </div>
+
+    <script>
+        function splitTextIntoSubtitles(text, maxChars) {
+            text = text.trim().replace(/\s+/g, ' ');
+
+            if (text.length <= maxChars) {
+                return [text];
+            }
+
+            const subtitles = [];
+            let remaining = text;
+            const minCut = Math.floor(maxChars * 0.4);
+
+            while (remaining.length > maxChars) {
+                let cutPoint = -1;
+
+                // Procura a pontuação (. , ! ?) mais próxima do limite, buscando de trás pra frente
+                for (let i = maxChars; i >= minCut; i--) {
+                    if ('.,!?'.includes(remaining[i])) {
+                        cutPoint = i + 1;
+                        break;
+                    }
+                }
+
+                // Se não achou pontuação, procura o espaço mais próximo do limite
+                if (cutPoint === -1) {
+                    for (let i = maxChars; i >= minCut; i--) {
+                        if (remaining[i] === ' ') {
+                            cutPoint = i;
+                            break;
+                        }
+                    }
+                }
+
+                // Último recurso: corta no limite exato
+                if (cutPoint === -1) {
+                    cutPoint = maxChars;
+                }
+
+                subtitles.push(remaining.substring(0, cutPoint).trim());
+                remaining = remaining.substring(cutPoint).trim();
+            }
+
+            if (remaining.trim()) {
+                subtitles.push(remaining.trim());
+            }
+
+            return subtitles;
+        }
+
+        function calculateDuration(text, charsPerSecond, minDuration) {
+            const charCount = text.length;
+            const calculatedDuration = charCount / charsPerSecond;
+            return Math.max(minDuration, calculatedDuration);
+        }
+
+        function convertToSRT() {
+            const inputText = document.getElementById('input').value;
+            const maxChars = parseInt(document.getElementById('maxChars').value);
+            const charsPerSecond = parseFloat(document.getElementById('charsPerSecond').value);
+            const gap = parseFloat(document.getElementById('gap').value);
+            const minDuration = parseFloat(document.getElementById('minDuration').value);
+            
+            if (!inputText.trim()) {
+                alert('Por favor, insira algum texto para converter!');
+                return;
+            }
+
+            // Divide o texto em linhas/parágrafos
+            const paragraphs = inputText.split('\n').filter(line => line.trim() !== '');
+            
+            let allSubtitles = [];
+            
+            // Processa cada parágrafo
+            paragraphs.forEach(paragraph => {
+                const subtitles = splitTextIntoSubtitles(paragraph, maxChars);
+                allSubtitles = allSubtitles.concat(subtitles);
+            });
+
+            // Gera o conteúdo SRT
+            let srtContent = '';
+            let currentTime = 0;
+
+            allSubtitles.forEach((subtitle, index) => {
+                const duration = calculateDuration(subtitle, charsPerSecond, minDuration);
+                const startTime = formatTime(currentTime);
+                const endTime = formatTime(currentTime + duration);
+                
+                srtContent += `${index + 1}\n`;
+                srtContent += `${startTime} --> ${endTime}\n`;
+                srtContent += `${subtitle}\n\n`;
+                
+                currentTime += duration + gap;
+            });
+
+            document.getElementById('output').value = srtContent.trim();
+            
+            // Mostra estatísticas
+            showStats(allSubtitles.length, currentTime);
+        }
+
+        function showStats(subtitleCount, totalDuration) {
+            const minutes = Math.floor(totalDuration / 60);
+            const seconds = Math.floor(totalDuration % 60);
+            console.log(`✅ ${subtitleCount} legendas criadas | Duração total: ${minutes}m ${seconds}s`);
+        }
+
+        function formatTime(seconds) {
+            const hours = Math.floor(seconds / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            const secs = Math.floor(seconds % 60);
+            const milliseconds = Math.floor((seconds % 1) * 1000);
+
+            return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(milliseconds).padStart(3, '0')}`;
+        }
+
+        function copyToClipboard() {
+            const output = document.getElementById('output');
+            
+            if (!output.value.trim()) {
+                alert('Não há conteúdo para copiar! Converta o texto primeiro.');
+                return;
+            }
+
+            output.select();
+            document.execCommand('copy');
+            
+            // Feedback visual
+            const btn = event.target.closest('button');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '✅ Copiado!';
+            btn.style.background = '#059669';
+            
+            setTimeout(() => {
+                btn.innerHTML = originalText;
+                btn.style.background = '';
+            }, 2000);
+        }
+
+        function downloadSRT() {
+            const output = document.getElementById('output').value;
+            
+            if (!output.trim()) {
+                alert('Não há conteúdo para baixar! Converta o texto primeiro.');
+                return;
+            }
+
+            // Pega o nome do arquivo do input
+            let fileName = document.getElementById('fileName').value.trim();
+            
+            // Se estiver vazio, usa o nome padrão
+            if (!fileName) {
+                fileName = 'legendas';
+            }
+            
+            // Remove caracteres inválidos para nome de arquivo
+            fileName = fileName.replace(/[<>:"/\\|?*]/g, '_');
+            
+            // Garante que termina com .srt
+            if (!fileName.endsWith('.srt')) {
+                fileName += '.srt';
+            }
+
+            const blob = new Blob([output], { type: 'text/plain;charset=utf-8' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        }
+
+        // Atalho de teclado: Ctrl + Enter para converter
+        document.getElementById('input').addEventListener('keydown', function(e) {
+            if (e.ctrlKey && e.key === 'Enter') {
+                convertToSRT();
+            }
+        });
+    </script>
+</body>
+</html>
+

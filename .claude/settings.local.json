@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Get-ChildItem -Path \"d:\\\\Meus Documentos\\\\Projetos\\\\Codes\\\\videoTools\" -Recurse)",
+      "Bash(Select-Object FullName)",
+      "Bash(Get-ChildItem -Path \"C:\\\\Users\\\\lucas\\\\AppData\\\\Local\\\\CapCut\\\\User Data\\\\Projects\\\\com.lveditor.draft\\\\teste\" -Force)",
+      "Bash(Get-ChildItem -Path \"d:\\\\Meus Documentos\\\\Projetos\\\\Codes\\\\videoTools\" -Force)",
+      "Bash(python -c \"from utils.capcut_handler import CapCutHandler; print\\('OK handler'\\); from app import app; print\\('OK app'\\)\")",
+      "Bash(python -c ' *)",
+      "Bash(python -c \"from app import app; print\\('OK'\\)\")"
+    ]
+  }
+}

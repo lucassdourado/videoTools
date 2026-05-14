@@ -1,0 +1,921 @@
+{% extends "base.html" %}
+
+{% block title %}Sincronizar Imagem - Videos Tools{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="{{ url_for('index') }}" class="back-link">← Voltar ao Menu</a>
+    <h1 class="page-title">🖼️ Sincronizar Imagem</h1>
+    <p class="page-description">Ajuste os tempos de exibição das imagens no seu projeto Filmora</p>
+</div>
+
+<!-- Step Indicator -->
+<div class="steps">
+    <div class="step {% if step == 'upload' %}active{% elif step in ['edit', 'download'] %}completed{% endif %}">
+        <div class="step-number">1</div>
+        <div class="step-label">Upload</div>
+    </div>
+    <div class="step-line {% if step in ['edit', 'download'] %}completed{% endif %}"></div>
+    <div class="step {% if step == 'edit' %}active{% elif step == 'download' %}completed{% endif %}">
+        <div class="step-number">2</div>
+        <div class="step-label">Editar</div>
+    </div>
+    <div class="step-line {% if step == 'download' %}completed{% endif %}"></div>
+    <div class="step {% if step == 'download' %}active{% endif %}">
+        <div class="step-number">3</div>
+        <div class="step-label">Download</div>
+    </div>
+</div>
+
+{% if step == 'upload' %}
+<!-- Upload Step -->
+<div class="card upload-card">
+    <form action="{{ url_for('sync_images_upload') }}" method="post" enctype="multipart/form-data" id="uploadForm">
+        <div class="file-upload" id="dropZone">
+            <input type="file" name="file" id="fileInput" accept=".wfp" required>
+            <div class="file-upload-icon">📁</div>
+            <div class="file-upload-text">Arraste seu arquivo .wfp aqui ou clique para selecionar</div>
+            <div class="file-upload-hint">Apenas arquivos .wfp são aceitos (máx. 500MB)</div>
+            <div class="file-selected" id="fileSelected" style="display: none;">
+                <span class="file-icon">📄</span>
+                <span class="file-name" id="fileName"></span>
+            </div>
+        </div>
+        <div class="upload-actions">
+            <button type="submit" class="btn btn-primary btn-lg" id="submitBtn" disabled>
+                <span class="btn-text">Carregar Projeto</span>
+                <span class="btn-loading" style="display: none;">Processando...</span>
+            </button>
+        </div>
+    </form>
+</div>
+
+{% elif step == 'edit' %}
+<!-- Edit Step -->
+<div class="card edit-card">
+    <div class="edit-header">
+        <div class="edit-info">
+            <span class="badge badge-info">📄 {{ filename }}</span>
+            <span class="image-count">{{ images|length }} imagem(ns) encontrada(s)</span>
+        </div>
+    </div>
+
+    {% if images %}
+    <form action="{{ url_for('sync_images_save') }}" method="post" id="editForm">
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Imagem</th>
+                        <th>Início</th>
+                        <th>Fim (editar)</th>
+                        <th>Duração</th>
+                        {% if has_srt %}<th>Buscar</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for image in images %}
+                    <tr {% if loop.last and last_srt_time %}class="last-image-row"{% endif %}>
+                        <td class="row-number">{{ loop.index }}</td>
+                        <td class="image-name">
+                            {{ image.name }}
+                            {% if loop.last and last_srt_time %}
+                            <span class="auto-tag" title="Tempo final automático do SRT">📍 Auto</span>
+                            {% endif %}
+                        </td>
+                        <td class="time-display">
+                            <code>{{ image.start_time }}</code>
+                        </td>
+                        <td>
+                            <input 
+                                type="text" 
+                                name="end_time_{{ loop.index0 }}" 
+                                id="end_time_{{ loop.index0 }}"
+                                class="time-input {% if loop.last and last_srt_time %}auto-filled{% endif %}" 
+                                value="{{ image.end_time }}"
+                                pattern="\d{2}:\d{2}:\d{2}[,\.]\d{3}"
+                                placeholder="00:00:00,000"
+                                data-index="{{ loop.index0 }}"
+                                required
+                            >
+                        </td>
+                        <td class="duration-display">
+                            <span class="duration-badge" data-index="{{ loop.index0 }}">{{ image.duration_seconds }}s</span>
+                        </td>
+                        {% if has_srt %}
+                        <td>
+                            {% if not (loop.last and last_srt_time) %}
+                            <button type="button" class="btn-search-srt" data-target="{{ loop.index0 }}" title="Buscar no SRT">
+                                🔍
+                            </button>
+                            {% else %}
+                            <span class="auto-srt-indicator" title="Usando fim do último SRT">✓</span>
+                            {% endif %}
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if has_srt %}
+        <!-- Modal de Busca SRT -->
+        <div id="srtSearchModal" class="modal" style="display: none;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>🔍 Buscar no SRT</h3>
+                    <button type="button" class="modal-close" id="closeModal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="search-box">
+                        <input type="text" id="srtSearchInput" class="form-input" placeholder="Digite o início do texto da legenda..." autofocus>
+                        <button type="button" id="srtSearchBtn" class="btn btn-primary">Buscar</button>
+                    </div>
+                    <div id="srtSearchResults" class="search-results">
+                        <p class="search-hint">Digite pelo menos 2 caracteres e pressione Enter ou clique em Buscar</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="edit-help">
+            <div class="help-icon">💡</div>
+            <div class="help-content">
+                <strong>Dica:</strong> O tempo de início de cada imagem será automaticamente ajustado para o tempo de fim da imagem anterior. 
+                Use o formato <code>HH:MM:SS,mmm</code> (ex: <code>00:00:11,733</code>).
+            </div>
+        </div>
+
+        <div class="edit-actions">
+            <a href="{{ url_for('sync_images') }}" class="btn btn-secondary">Cancelar</a>
+            <button type="submit" class="btn btn-primary btn-lg">
+                💾 Salvar Alterações
+            </button>
+        </div>
+    </form>
+    {% else %}
+    <div class="empty-state">
+        <div class="empty-icon">🖼️</div>
+        <h3>Nenhuma imagem encontrada</h3>
+        <p>O projeto não contém imagens na timeline.</p>
+        <a href="{{ url_for('sync_images') }}" class="btn btn-secondary">Voltar</a>
+    </div>
+    {% endif %}
+</div>
+
+{% elif step == 'download' %}
+<!-- Download Step -->
+<div class="card download-card">
+    <div class="success-icon">✓</div>
+    <h2 class="success-title">Projeto Salvo com Sucesso!</h2>
+    <p class="success-message">Seu arquivo foi processado e está pronto para download.</p>
+    
+    <div class="download-file">
+        <span class="file-icon">📄</span>
+        <span class="file-name">{{ filename }}</span>
+    </div>
+
+    <div class="download-actions">
+        <a href="{{ url_for('sync_images_download_file') }}" class="btn btn-primary btn-lg">
+            ⬇️ Baixar Arquivo
+        </a>
+        <a href="{{ url_for('sync_images') }}" class="btn btn-secondary">
+            🔄 Processar Outro Arquivo
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<style>
+    .page-header {
+        margin-bottom: 32px;
+    }
+
+    .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text-secondary);
+        text-decoration: none;
+        font-size: 0.9rem;
+        margin-bottom: 16px;
+        transition: color 0.2s;
+    }
+
+    .back-link:hover {
+        color: var(--accent-primary);
+    }
+
+    .page-title {
+        font-size: 2rem;
+        font-weight: 700;
+        margin-bottom: 8px;
+    }
+
+    .page-description {
+        color: var(--text-secondary);
+        font-size: 1.1rem;
+    }
+
+    /* Steps */
+    .steps {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        margin-bottom: 40px;
+        padding: 24px;
+        background: var(--bg-card);
+        border-radius: 16px;
+        border: 1px solid var(--border-color);
+    }
+
+    .step {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .step-number {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 600;
+        background: var(--bg-tertiary);
+        color: var(--text-muted);
+        border: 2px solid var(--border-color);
+        transition: all 0.3s ease;
+    }
+
+    .step.active .step-number {
+        background: var(--accent-gradient);
+        color: #000;
+        border-color: transparent;
+        box-shadow: 0 0 20px rgba(0, 212, 170, 0.4);
+    }
+
+    .step.completed .step-number {
+        background: var(--success);
+        color: #fff;
+        border-color: transparent;
+    }
+
+    .step.completed .step-number::after {
+        content: '✓';
+    }
+
+    .step-label {
+        font-size: 0.85rem;
+        color: var(--text-muted);
+        font-weight: 500;
+    }
+
+    .step.active .step-label {
+        color: var(--accent-primary);
+    }
+
+    .step.completed .step-label {
+        color: var(--success);
+    }
+
+    .step-line {
+        width: 60px;
+        height: 2px;
+        background: var(--border-color);
+        transition: background 0.3s ease;
+    }
+
+    .step-line.completed {
+        background: var(--success);
+    }
+
+    /* Upload Card */
+    .upload-card {
+        max-width: 600px;
+        margin: 0 auto;
+    }
+
+    .upload-actions {
+        margin-top: 24px;
+        text-align: center;
+    }
+
+    .file-selected {
+        margin-top: 16px;
+        padding: 12px 16px;
+        background: rgba(0, 212, 170, 0.1);
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .file-selected .file-name {
+        color: var(--accent-primary);
+        font-weight: 500;
+    }
+
+    /* Edit Card */
+    .edit-card {
+        max-width: 900px;
+        margin: 0 auto;
+    }
+
+    .edit-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 24px;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .edit-info {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .image-count {
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+    }
+
+    .row-number {
+        color: var(--text-muted);
+        font-weight: 500;
+    }
+
+    .image-name {
+        font-weight: 500;
+    }
+
+    .time-display code {
+        background: var(--bg-tertiary);
+        padding: 6px 10px;
+        border-radius: 6px;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.85rem;
+    }
+
+    .duration-badge {
+        background: rgba(124, 58, 237, 0.15);
+        color: #a78bfa;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.85rem;
+        font-family: 'JetBrains Mono', monospace;
+    }
+
+    .edit-help {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        margin-top: 24px;
+        padding: 16px;
+        background: rgba(0, 212, 170, 0.08);
+        border-radius: 12px;
+        border: 1px solid rgba(0, 212, 170, 0.2);
+    }
+
+    .help-icon {
+        font-size: 1.5rem;
+    }
+
+    .help-content {
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+        line-height: 1.6;
+    }
+
+    .help-content code {
+        background: var(--bg-tertiary);
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-family: 'JetBrains Mono', monospace;
+    }
+
+    .edit-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        margin-top: 24px;
+        padding-top: 24px;
+        border-top: 1px solid var(--border-color);
+    }
+
+    /* Empty State */
+    .empty-state {
+        text-align: center;
+        padding: 48px;
+    }
+
+    .empty-icon {
+        font-size: 4rem;
+        margin-bottom: 16px;
+        opacity: 0.5;
+    }
+
+    .empty-state h3 {
+        margin-bottom: 8px;
+    }
+
+    .empty-state p {
+        color: var(--text-secondary);
+        margin-bottom: 24px;
+    }
+
+    /* Download Card */
+    .download-card {
+        max-width: 500px;
+        margin: 0 auto;
+        text-align: center;
+    }
+
+    .success-icon {
+        width: 80px;
+        height: 80px;
+        background: var(--success);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2.5rem;
+        color: #fff;
+        margin: 0 auto 24px;
+        box-shadow: 0 0 40px rgba(16, 185, 129, 0.4);
+    }
+
+    .success-title {
+        font-size: 1.5rem;
+        margin-bottom: 8px;
+    }
+
+    .success-message {
+        color: var(--text-secondary);
+        margin-bottom: 24px;
+    }
+
+    .download-file {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 24px;
+        background: var(--bg-tertiary);
+        border-radius: 12px;
+        margin-bottom: 32px;
+    }
+
+    .download-file .file-icon {
+        font-size: 1.5rem;
+    }
+
+    .download-file .file-name {
+        font-weight: 500;
+        font-family: 'JetBrains Mono', monospace;
+    }
+
+    .download-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    /* Botão de busca SRT */
+    .btn-search-srt {
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        padding: 8px 12px;
+        cursor: pointer;
+        font-size: 1rem;
+        transition: all 0.2s ease;
+    }
+
+    .btn-search-srt:hover {
+        background: var(--accent-primary);
+        border-color: var(--accent-primary);
+        transform: scale(1.1);
+    }
+
+    /* Modal */
+    .modal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.8);
+        backdrop-filter: blur(5px);
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+    }
+
+    .modal-content {
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: 16px;
+        width: 100%;
+        max-width: 700px;
+        max-height: 80vh;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 24px;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .modal-header h3 {
+        margin: 0;
+        font-size: 1.25rem;
+    }
+
+    .modal-close {
+        background: none;
+        border: none;
+        font-size: 1.5rem;
+        color: var(--text-secondary);
+        cursor: pointer;
+        padding: 4px 8px;
+        border-radius: 4px;
+        transition: all 0.2s;
+    }
+
+    .modal-close:hover {
+        background: var(--bg-tertiary);
+        color: var(--text-primary);
+    }
+
+    .modal-body {
+        padding: 24px;
+        overflow-y: auto;
+        flex: 1;
+    }
+
+    .search-box {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .search-box .form-input {
+        flex: 1;
+    }
+
+    .search-results {
+        max-height: 400px;
+        overflow-y: auto;
+    }
+
+    .search-hint {
+        color: var(--text-muted);
+        text-align: center;
+        padding: 20px;
+    }
+
+    .search-result-item {
+        padding: 16px;
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border-color);
+        border-radius: 10px;
+        margin-bottom: 12px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .search-result-item:hover {
+        border-color: var(--accent-primary);
+        background: rgba(0, 212, 170, 0.1);
+    }
+
+    .search-result-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+    }
+
+    .search-result-index {
+        background: var(--accent-gradient);
+        color: #000;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+
+    .search-result-time {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.9rem;
+        color: var(--accent-primary);
+        background: rgba(0, 212, 170, 0.15);
+        padding: 4px 10px;
+        border-radius: 6px;
+    }
+
+    .search-result-text {
+        color: var(--text-primary);
+        line-height: 1.5;
+        font-size: 0.95rem;
+    }
+
+    .search-no-results {
+        text-align: center;
+        padding: 40px 20px;
+        color: var(--text-muted);
+    }
+
+    .search-no-results-icon {
+        font-size: 3rem;
+        margin-bottom: 12px;
+        opacity: 0.5;
+    }
+
+    .search-loading {
+        text-align: center;
+        padding: 40px 20px;
+        color: var(--text-secondary);
+    }
+
+    /* Última imagem - auto preenchida */
+    .last-image-row {
+        background: rgba(16, 185, 129, 0.05) !important;
+    }
+
+    .last-image-row:hover td {
+        background: rgba(16, 185, 129, 0.1) !important;
+    }
+
+    .auto-tag {
+        display: inline-block;
+        margin-left: 8px;
+        padding: 2px 8px;
+        background: rgba(16, 185, 129, 0.2);
+        color: var(--success);
+        border-radius: 4px;
+        font-size: 0.75rem;
+        font-weight: 500;
+    }
+
+    .time-input.auto-filled {
+        border-color: var(--success) !important;
+        background: rgba(16, 185, 129, 0.1);
+    }
+
+    .auto-srt-indicator {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        background: var(--success);
+        color: #fff;
+        border-radius: 8px;
+        font-size: 1rem;
+    }
+</style>
+
+<script>
+    // File upload handling
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileSelected = document.getElementById('fileSelected');
+    const fileName = document.getElementById('fileName');
+    const submitBtn = document.getElementById('submitBtn');
+
+    if (dropZone && fileInput) {
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => {
+                dropZone.classList.add('dragover');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => {
+                dropZone.classList.remove('dragover');
+            }, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            fileInput.files = files;
+            handleFiles(files);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+
+        function handleFiles(files) {
+            if (files.length > 0) {
+                const file = files[0];
+                if (file.name.endsWith('.wfp')) {
+                    fileName.textContent = file.name;
+                    fileSelected.style.display = 'inline-flex';
+                    submitBtn.disabled = false;
+                } else {
+                    alert('Por favor, selecione um arquivo .wfp');
+                    fileInput.value = '';
+                    submitBtn.disabled = true;
+                }
+            }
+        }
+
+        // Form submit handling
+        const uploadForm = document.getElementById('uploadForm');
+        if (uploadForm) {
+            uploadForm.addEventListener('submit', () => {
+                const btnText = submitBtn.querySelector('.btn-text');
+                const btnLoading = submitBtn.querySelector('.btn-loading');
+                btnText.style.display = 'none';
+                btnLoading.style.display = 'inline';
+                submitBtn.disabled = true;
+            });
+        }
+    }
+
+    // Time input validation and duration calculation
+    const timeInputs = document.querySelectorAll('.time-input');
+    timeInputs.forEach(input => {
+        input.addEventListener('input', function() {
+            // Validate format
+            const pattern = /^\d{2}:\d{2}:\d{2}[,\.]\d{3}$/;
+            if (pattern.test(this.value)) {
+                this.style.borderColor = 'var(--success)';
+            } else {
+                this.style.borderColor = 'var(--error)';
+            }
+        });
+    });
+
+    // SRT Search functionality
+    const modal = document.getElementById('srtSearchModal');
+    const searchInput = document.getElementById('srtSearchInput');
+    const searchBtn = document.getElementById('srtSearchBtn');
+    const searchResults = document.getElementById('srtSearchResults');
+    const closeModalBtn = document.getElementById('closeModal');
+    let currentTargetInput = null;
+
+    // Abrir modal ao clicar no botão de busca
+    document.querySelectorAll('.btn-search-srt').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const targetIndex = this.getAttribute('data-target');
+            currentTargetInput = document.getElementById('end_time_' + targetIndex);
+            if (modal) {
+                modal.style.display = 'flex';
+                searchInput.value = '';
+                searchResults.innerHTML = '<p class="search-hint">Digite o início do texto da legenda e pressione Enter</p>';
+                setTimeout(() => searchInput.focus(), 100);
+            }
+        });
+    });
+
+    // Fechar modal
+    if (closeModalBtn) {
+        closeModalBtn.addEventListener('click', () => {
+            modal.style.display = 'none';
+        });
+    }
+
+    // Fechar modal ao clicar fora
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                modal.style.display = 'none';
+            }
+        });
+
+        // Fechar com ESC
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && modal.style.display === 'flex') {
+                modal.style.display = 'none';
+            }
+        });
+    }
+
+    // Função de busca
+    async function searchSRT(query) {
+        if (query.length < 2) {
+            searchResults.innerHTML = '<p class="search-hint">Digite pelo menos 2 caracteres</p>';
+            return;
+        }
+
+        searchResults.innerHTML = '<div class="search-loading">🔄 Buscando...</div>';
+
+        try {
+            const response = await fetch('{{ url_for("sync_images_search_srt") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ query: query })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                searchResults.innerHTML = `<p class="search-no-results"><span class="search-no-results-icon">⚠️</span><br>${data.error}</p>`;
+                return;
+            }
+
+            if (data.results.length === 0) {
+                searchResults.innerHTML = '<div class="search-no-results"><div class="search-no-results-icon">🔍</div>Nenhuma legenda encontrada</div>';
+                return;
+            }
+
+            let html = '';
+            data.results.forEach(result => {
+                html += `
+                    <div class="search-result-item" data-time="${result.start_time}">
+                        <div class="search-result-header">
+                            <span class="search-result-index">#${result.index}</span>
+                            <span class="search-result-time">⏱️ ${result.start_time}</span>
+                        </div>
+                        <div class="search-result-text">${escapeHtml(result.text)}</div>
+                    </div>
+                `;
+            });
+            searchResults.innerHTML = html;
+
+            // Adicionar evento de clique nos resultados
+            document.querySelectorAll('.search-result-item').forEach(item => {
+                item.addEventListener('click', function() {
+                    const time = this.getAttribute('data-time');
+                    if (currentTargetInput) {
+                        currentTargetInput.value = time;
+                        currentTargetInput.style.borderColor = 'var(--success)';
+                        // Trigger input event para validação
+                        currentTargetInput.dispatchEvent(new Event('input'));
+                    }
+                    modal.style.display = 'none';
+                });
+            });
+
+        } catch (error) {
+            searchResults.innerHTML = `<p class="search-no-results"><span class="search-no-results-icon">❌</span><br>Erro ao buscar: ${error.message}</p>`;
+        }
+    }
+
+    // Helper para escapar HTML
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    // Evento de busca
+    if (searchBtn) {
+        searchBtn.addEventListener('click', () => {
+            searchSRT(searchInput.value);
+        });
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                searchSRT(searchInput.value);
+            }
+        });
+
+        // Busca em tempo real após 500ms de pausa
+        let searchTimeout;
+        searchInput.addEventListener('input', () => {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                if (searchInput.value.length >= 2) {
+                    searchSRT(searchInput.value);
+                }
+            }, 500);
+        });
+    }
+</script>
+{% endblock %}
+

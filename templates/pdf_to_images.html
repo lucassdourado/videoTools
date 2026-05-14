@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+
+{% block title %}PDF para Imagens - Videos Tools{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="{{ url_for('index') }}" class="back-link">← Voltar ao Menu</a>
+    <h1 class="page-title">📄 PDF para Imagens 16:9</h1>
+    <p class="page-description">Converte páginas de PDF em imagens com proporção 16:9 para uso em vídeos</p>
+</div>
+
+<!-- Step Indicator -->
+<div class="steps">
+    <div class="step {% if step == 'upload' %}active{% elif step in ['config', 'download'] %}completed{% endif %}">
+        <div class="step-number">1</div>
+        <div class="step-label">Upload</div>
+    </div>
+    <div class="step-line {% if step in ['config', 'download'] %}completed{% endif %}"></div>
+    <div class="step {% if step == 'config' %}active{% elif step == 'download' %}completed{% endif %}">
+        <div class="step-number">2</div>
+        <div class="step-label">Configurar</div>
+    </div>
+    <div class="step-line {% if step == 'download' %}completed{% endif %}"></div>
+    <div class="step {% if step == 'download' %}active{% endif %}">
+        <div class="step-number">3</div>
+        <div class="step-label">Download</div>
+    </div>
+</div>
+
+{% if step == 'upload' %}
+<!-- Upload Step -->
+<div class="card upload-card">
+    <form action="{{ url_for('pdf_upload') }}" method="post" enctype="multipart/form-data" id="uploadForm">
+        <div class="file-upload" id="dropZone">
+            <input type="file" name="file" id="fileInput" accept=".pdf" required>
+            <div class="file-upload-icon">📄</div>
+            <div class="file-upload-text">Arraste seu arquivo PDF aqui ou clique para selecionar</div>
+            <div class="file-upload-hint">Apenas arquivos .pdf são aceitos</div>
+            <div class="file-selected" id="fileSelected" style="display: none;">
+                <span class="file-icon">📄</span>
+                <span class="file-name" id="fileName"></span>
+            </div>
+        </div>
+        <div class="upload-actions">
+            <button type="submit" class="btn btn-primary btn-lg" id="submitBtn" disabled>
+                <span class="btn-text">Carregar PDF</span>
+                <span class="btn-loading" style="display: none;">Processando...</span>
+            </button>
+        </div>
+    </form>
+</div>
+
+{% elif step == 'config' %}
+<!-- Config Step -->
+<div class="card config-card">
+    <div class="pdf-info">
+        <div class="pdf-icon">📄</div>
+        <div class="pdf-details">
+            <h3>{{ info.filename }}</h3>
+            <p>{{ info.page_count }} página(s) • {{ info.page_width|int }}x{{ info.page_height|int }} px</p>
+        </div>
+    </div>
+    
+    <form action="{{ url_for('pdf_convert') }}" method="post" id="configForm">
+        <div class="config-grid">
+            <div class="form-group">
+                <label class="form-label">Qualidade (DPI)</label>
+                <select name="dpi" class="form-input">
+                    <option value="150">150 DPI (Rápido)</option>
+                    <option value="200" selected>200 DPI (Recomendado)</option>
+                    <option value="300">300 DPI (Alta qualidade)</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Proporção</label>
+                <select name="ratio" class="form-input">
+                    <option value="16:9" selected>16:9 (Widescreen)</option>
+                    <option value="4:3">4:3 (Tradicional)</option>
+                    <option value="1:1">1:1 (Quadrado)</option>
+                    <option value="9:16">9:16 (Vertical)</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Formato de Saída</label>
+                <select name="format" class="form-input">
+                    <option value="PNG" selected>PNG (Melhor qualidade)</option>
+                    <option value="JPEG">JPEG (Menor tamanho)</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Recorte da Borda Inferior (%)</label>
+                <input type="number" name="bottom_crop" class="form-input" 
+                       value="3" min="0" max="20" step="1">
+                <small class="form-hint">Útil para remover rodapés ou marcas d'água</small>
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label class="form-label">Prefixo dos Arquivos</label>
+            <input type="text" name="prefix" class="form-input" value="pagina_" 
+                   placeholder="pagina_">
+        </div>
+        
+        <div class="edit-actions">
+            <a href="{{ url_for('pdf_to_images') }}" class="btn btn-secondary">Cancelar</a>
+            <button type="submit" class="btn btn-primary btn-lg" id="convertBtn">
+                <span class="btn-text">🖼️ Converter Páginas</span>
+                <span class="btn-loading" style="display: none;">Convertendo...</span>
+            </button>
+        </div>
+    </form>
+</div>
+
+{% elif step == 'download' %}
+<!-- Download Step -->
+<div class="card download-card">
+    <div class="success-icon">✓</div>
+    <h2 class="success-title">Conversão Concluída!</h2>
+    <p class="success-message">{{ result.count }} imagens foram geradas com sucesso.</p>
+    
+    <div class="download-file">
+        <span class="file-icon">📦</span>
+        <span class="file-name">{{ result.filename }}</span>
+    </div>
+    
+    <div class="download-actions">
+        <a href="{{ url_for('pdf_download_zip') }}" class="btn btn-primary btn-lg">
+            ⬇️ Baixar ZIP
+        </a>
+        <a href="{{ url_for('pdf_to_images') }}" class="btn btn-secondary">
+            🔄 Converter Outro PDF
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<style>
+    .upload-card, .config-card, .download-card {
+        max-width: 700px;
+        margin: 0 auto;
+    }
+    
+    .pdf-info {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 20px;
+        background: var(--bg-tertiary);
+        border-radius: 12px;
+        margin-bottom: 24px;
+    }
+    
+    .pdf-icon {
+        font-size: 3rem;
+    }
+    
+    .pdf-details h3 {
+        margin: 0 0 4px 0;
+        font-size: 1.1rem;
+    }
+    
+    .pdf-details p {
+        margin: 0;
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+    }
+    
+    .config-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 16px;
+        margin-bottom: 16px;
+    }
+    
+    .form-hint {
+        display: block;
+        margin-top: 4px;
+        color: var(--text-muted);
+        font-size: 0.8rem;
+    }
+    
+    .upload-actions, .download-actions {
+        margin-top: 24px;
+        text-align: center;
+    }
+    
+    .download-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+    
+    .edit-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        margin-top: 24px;
+        padding-top: 24px;
+        border-top: 1px solid var(--border-color);
+    }
+    
+    .download-card {
+        text-align: center;
+    }
+    
+    .download-file {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 24px;
+        background: var(--bg-tertiary);
+        border-radius: 12px;
+        margin: 24px 0;
+    }
+    
+    .download-file .file-icon {
+        font-size: 1.5rem;
+    }
+    
+    .download-file .file-name {
+        font-weight: 500;
+        font-family: 'JetBrains Mono', monospace;
+    }
+</style>
+
+<script>
+    // File upload handling
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileSelected = document.getElementById('fileSelected');
+    const fileName = document.getElementById('fileName');
+    const submitBtn = document.getElementById('submitBtn');
+
+    if (dropZone && fileInput) {
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => {
+                dropZone.classList.add('dragover');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => {
+                dropZone.classList.remove('dragover');
+            }, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            fileInput.files = files;
+            handleFiles(files);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+
+        function handleFiles(files) {
+            if (files.length > 0) {
+                const file = files[0];
+                if (file.name.toLowerCase().endsWith('.pdf')) {
+                    fileName.textContent = file.name;
+                    fileSelected.style.display = 'inline-flex';
+                    submitBtn.disabled = false;
+                } else {
+                    alert('Por favor, selecione um arquivo PDF');
+                    fileInput.value = '';
+                    submitBtn.disabled = true;
+                }
+            }
+        }
+
+        // Form submit handling
+        const uploadForm = document.getElementById('uploadForm');
+        if (uploadForm) {
+            uploadForm.addEventListener('submit', () => {
+                const btnText = submitBtn.querySelector('.btn-text');
+                const btnLoading = submitBtn.querySelector('.btn-loading');
+                btnText.style.display = 'none';
+                btnLoading.style.display = 'inline';
+                submitBtn.disabled = true;
+            });
+        }
+    }
+    
+    // Config form handling
+    const configForm = document.getElementById('configForm');
+    const convertBtn = document.getElementById('convertBtn');
+    
+    if (configForm && convertBtn) {
+        configForm.addEventListener('submit', () => {
+            const btnText = convertBtn.querySelector('.btn-text');
+            const btnLoading = convertBtn.querySelector('.btn-loading');
+            btnText.style.display = 'none';
+            btnLoading.style.display = 'inline';
+            convertBtn.disabled = true;
+        });
+    }
+</script>
+{% endblock %}
+
+

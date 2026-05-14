@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block title %}Videos Tools - Menu Principal{% endblock %}
+
+{% block content %}
+<div class="hero">
+    <h1 class="hero-title">Videos <span>Tools</span></h1>
+    <p class="hero-subtitle">Ferramentas para edição e processamento de vídeos</p>
+</div>
+
+<div class="menu-grid">
+    {% for item in menu_items %}
+    <a href="{{ item.url }}" class="menu-card">
+        <div class="menu-card-icon">{{ item.icon }}</div>
+        <div class="menu-card-content">
+            <div class="menu-card-category">{{ item.category }}</div>
+            <h3 class="menu-card-title">{{ item.name }}</h3>
+            <p class="menu-card-description">{{ item.description }}</p>
+        </div>
+        <div class="menu-card-arrow">→</div>
+    </a>
+    {% endfor %}
+</div>
+
+<style>
+    .hero {
+        text-align: center;
+        padding: 60px 0 48px;
+    }
+
+    .hero-title {
+        font-size: 3rem;
+        font-weight: 700;
+        margin-bottom: 16px;
+        letter-spacing: -1px;
+    }
+
+    .hero-title span {
+        background: var(--accent-gradient);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+    }
+
+    .hero-subtitle {
+        font-size: 1.2rem;
+        color: var(--text-secondary);
+        max-width: 500px;
+        margin: 0 auto;
+    }
+
+    .menu-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+        gap: 24px;
+        margin-top: 24px;
+    }
+
+    .menu-card {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 28px;
+        background: var(--bg-card);
+        border: 1px solid var(--border-color);
+        border-radius: 16px;
+        text-decoration: none;
+        color: inherit;
+        transition: all 0.3s ease;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .menu-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: var(--accent-gradient);
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        z-index: 0;
+    }
+
+    .menu-card:hover {
+        border-color: var(--accent-primary);
+        transform: translateY(-4px);
+        box-shadow: var(--shadow-glow);
+    }
+
+    .menu-card:hover::before {
+        opacity: 0.05;
+    }
+
+    .menu-card-icon {
+        font-size: 2.5rem;
+        z-index: 1;
+    }
+
+    .menu-card-content {
+        flex: 1;
+        z-index: 1;
+    }
+
+    .menu-card-category {
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: var(--accent-primary);
+        margin-bottom: 4px;
+        opacity: 0.8;
+    }
+
+    .menu-card-title {
+        font-size: 1.25rem;
+        font-weight: 600;
+        margin-bottom: 6px;
+    }
+
+    .menu-card-description {
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+    }
+
+    .menu-card-arrow {
+        font-size: 1.5rem;
+        color: var(--accent-primary);
+        opacity: 0;
+        transform: translateX(-10px);
+        transition: all 0.3s ease;
+        z-index: 1;
+    }
+
+    .menu-card:hover .menu-card-arrow {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    .menu-card-coming-soon {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .menu-card-coming-soon:hover {
+        transform: none;
+        box-shadow: none;
+        border-color: var(--border-color);
+    }
+
+    .menu-card-badge {
+        background: var(--bg-tertiary);
+        color: var(--text-muted);
+        padding: 6px 12px;
+        border-radius: 6px;
+        font-size: 0.75rem;
+        font-weight: 500;
+        z-index: 1;
+    }
+</style>
+{% endblock %}
+

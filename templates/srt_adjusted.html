@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+
+{% block title %}SRT Ajustado — Videos Tools{% endblock %}
+
+{% block extra_css %}
+<style>
+    .page-title {
+        font-size: 1.75rem;
+        font-weight: 600;
+        margin-bottom: 8px;
+        text-align: center;
+    }
+    .page-subtitle {
+        color: var(--text-secondary);
+        text-align: center;
+        margin-bottom: 28px;
+        font-size: 0.95rem;
+    }
+    .info-box {
+        background: rgba(0, 168, 181, 0.12);
+        border-left: 4px solid var(--accent-primary);
+        padding: 16px;
+        border-radius: 10px;
+        margin-bottom: 24px;
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+    }
+    .info-box strong {
+        color: var(--accent-primary);
+    }
+    .srt-layout {
+        max-width: 900px;
+        margin: 0 auto;
+    }
+    .field-hint {
+        color: var(--text-muted);
+        font-size: 0.8rem;
+        margin-top: 6px;
+    }
+    textarea.form-input {
+        min-height: 160px;
+        resize: vertical;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.85rem;
+    }
+    textarea#srt_output {
+        min-height: 220px;
+        background: var(--bg-primary);
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.85rem;
+        line-height: 1.55;
+    }
+    .btn-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+        margin-bottom: 20px;
+    }
+    .btn-success {
+        background: var(--success);
+        color: #fff;
+        box-shadow: 0 4px 16px rgba(16, 185, 129, 0.35);
+    }
+    .btn-success:hover {
+        filter: brightness(1.08);
+        transform: translateY(-2px);
+    }
+    .stats {
+        text-align: center;
+        font-size: 0.85rem;
+        color: var(--text-muted);
+        margin-top: 12px;
+    }
+    .file-row {
+        margin-bottom: 20px;
+    }
+    .file-row input[type="file"] {
+        width: 100%;
+        padding: 10px;
+        background: var(--bg-tertiary);
+        border: 1px dashed var(--border-color);
+        border-radius: 10px;
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+    }
+    .char-limit-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+    .char-limit-row label {
+        white-space: nowrap;
+        font-size: 0.9rem;
+        font-weight: 500;
+        color: var(--text-secondary);
+    }
+    .char-limit-row input[type="number"] {
+        width: 100px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="srt-layout card">
+    <h1 class="page-title">✂️ SRT Ajustado</h1>
+    <p class="page-subtitle">Mescla blocos de legenda consecutivos até um limite de caracteres</p>
+
+    <div class="info-box">
+        <strong>Como funciona:</strong> Cole o SRT ou envie um arquivo .srt.
+        Os blocos serão mesclados sequencialmente até atingir o limite de caracteres informado.
+        O timestamp de início do primeiro bloco e o de fim do último bloco do grupo são preservados.
+    </div>
+
+    <form method="post" action="{{ url_for('srt_adjusted') }}" id="convert-form" enctype="multipart/form-data">
+        <div class="form-group file-row">
+            <label class="form-label" for="file">Arquivo .srt (opcional)</label>
+            <input type="file" id="file" name="file" accept=".srt,text/plain">
+            <p class="field-hint">Se enviar arquivo, ele substitui o conteúdo do campo abaixo.</p>
+        </div>
+
+        <div class="char-limit-row form-group">
+            <label class="form-label" for="char_limit">Limite de caracteres por bloco:</label>
+            <input class="form-input" type="number" id="char_limit" name="char_limit"
+                min="10" max="10000" value="{{ char_limit or 400 }}" autocomplete="off">
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="srt_input">Conteúdo SRT</label>
+            <textarea class="form-input" id="srt_input" name="srt_input" rows="10"
+                placeholder="1&#10;00:00:01,000 --&gt; 00:00:04,000&#10;Sua legenda aqui.">{{ srt_input or '' }}</textarea>
+        </div>
+
+        <div class="btn-row">
+            <button type="submit" class="btn btn-primary btn-lg">🔄 Ajustar SRT</button>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="srt_output">SRT resultante</label>
+            <textarea class="form-input" id="srt_output" readonly
+                placeholder="O SRT ajustado aparecerá aqui...">{{ srt_output or '' }}</textarea>
+        </div>
+
+        {% if original_count is not none and original_count > 0 %}
+        <p class="stats">
+            {{ original_count }} bloco(s) originais → {{ merged_count }} bloco(s) após ajuste
+        </p>
+        {% endif %}
+
+        <div class="form-group">
+            <label class="form-label" for="file_name">Nome do arquivo (sem extensão)</label>
+            <input class="form-input" type="text" id="file_name" value="legendas_ajustadas"
+                placeholder="legendas_ajustadas" autocomplete="off">
+        </div>
+
+        <div class="btn-row">
+            <button type="button" class="btn btn-success" id="btn-copy">📋 Copiar</button>
+            <button type="button" class="btn btn-secondary" id="btn-download">⬇️ Download .srt</button>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var ta = document.getElementById('srt_input');
+    if (ta) {
+        ta.addEventListener('keydown', function (e) {
+            if (e.ctrlKey && e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('convert-form').submit();
+            }
+        });
+    }
+    document.getElementById('btn-copy').addEventListener('click', function () {
+        var out = document.getElementById('srt_output');
+        if (!out.value.trim()) {
+            alert('Não há conteúdo para copiar. Gere o SRT primeiro.');
+            return;
+        }
+        out.select();
+        out.setSelectionRange(0, 99999);
+        navigator.clipboard.writeText(out.value).then(function () {
+            var btn = document.getElementById('btn-copy');
+            var t = btn.textContent;
+            btn.textContent = '✅ Copiado!';
+            setTimeout(function () { btn.textContent = t; }, 2000);
+        }).catch(function () {
+            document.execCommand('copy');
+        });
+    });
+    document.getElementById('btn-download').addEventListener('click', function () {
+        var output = document.getElementById('srt_output').value;
+        if (!output.trim()) {
+            alert('Não há conteúdo para baixar. Gere o SRT primeiro.');
+            return;
+        }
+        var name = document.getElementById('file_name').value.trim() || 'legendas_ajustadas';
+        ['<', '>', ':', '"', '/', '\\', '|', '?', '*'].forEach(function (c) {
+            name = name.split(c).join('_');
+        });
+        if (!name.toLowerCase().endsWith('.srt')) name += '.srt';
+        var blob = new Blob([output], { type: 'text/plain;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    });
+})();
+</script>
+{% endblock %}
