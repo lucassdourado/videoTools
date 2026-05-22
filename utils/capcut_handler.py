@@ -423,6 +423,7 @@ class CapCutHandler:
             text_mat_id = audio_to_text_mat.get(audio_mat_id)
             if text_mat_id and text_mat_id in text_seg_by_mat:
                 text_seg_by_mat[text_mat_id]['target_timerange']['start'] = current_target
+                text_seg_by_mat[text_mat_id]['target_timerange']['duration'] = sec['audio_dur']
 
             current_target += sec['audio_dur']
 

@@ -7,7 +7,13 @@
       "Bash(Get-ChildItem -Path \"d:\\\\Meus Documentos\\\\Projetos\\\\Codes\\\\videoTools\" -Force)",
       "Bash(python -c \"from utils.capcut_handler import CapCutHandler; print\\('OK handler'\\); from app import app; print\\('OK app'\\)\")",
       "Bash(python -c ' *)",
-      "Bash(python -c \"from app import app; print\\('OK'\\)\")"
+      "Bash(python -c \"from app import app; print\\('OK'\\)\")",
+      "Bash(git push *)",
+      "Bash(git config *)",
+      "Bash(findstr credential *)",
+      "Bash(gh auth *)",
+      "Bash(git remote *)",
+      "Bash(gh repo *)"
     ]
   }
 }

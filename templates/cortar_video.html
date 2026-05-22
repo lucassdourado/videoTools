@@ -1,0 +1,635 @@
+{% extends "base.html" %}
+
+{% block title %}Cortar Vídeo - Videos Tools{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* ── Layout ─────────────────────────────────────── */
+    .page-header { margin-bottom: 32px; }
+    .back-link { color: var(--text-muted); text-decoration: none; font-size: .9rem; display: inline-block; margin-bottom: 12px; }
+    .back-link:hover { color: var(--accent-primary); }
+    .page-title { font-size: 2rem; font-weight: 700; margin-bottom: 8px; }
+    .page-description { color: var(--text-secondary); }
+
+    /* ── Steps ──────────────────────────────────────── */
+    .steps { display: flex; align-items: center; gap: 0; margin-bottom: 40px; }
+    .step { display: flex; align-items: center; gap: 10px; }
+    .step-number { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--border-color); display: flex; align-items: center; justify-content: center; font-size: .85rem; font-weight: 600; color: var(--text-muted); flex-shrink: 0; transition: all .3s; }
+    .step.active .step-number { border-color: var(--accent-primary); color: var(--accent-primary); background: rgba(0,212,170,.1); }
+    .step.completed .step-number { border-color: var(--success); background: var(--success); color: #000; }
+    .step-label { font-size: .85rem; color: var(--text-muted); }
+    .step.active .step-label { color: var(--text-primary); font-weight: 600; }
+    .step.completed .step-label { color: var(--success); }
+    .step-line { flex: 1; height: 2px; background: var(--border-color); min-width: 24px; }
+    .step-line.completed { background: var(--success); }
+
+    /* ── Cards ───────────────────────────────────────── */
+    .main-card { max-width: 960px; margin: 0 auto; }
+
+    /* ── Upload step ─────────────────────────────────── */
+    .upload-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    @media (max-width: 680px) { .upload-grid { grid-template-columns: 1fr; } }
+
+    .form-textarea {
+        width: 100%; padding: 12px 16px;
+        background: var(--bg-tertiary); border: 1px solid var(--border-color);
+        border-radius: 10px; color: var(--text-primary);
+        font-family: 'JetBrains Mono', monospace; font-size: .95rem;
+        resize: vertical; transition: all .2s;
+    }
+    .form-textarea:focus { outline: none; border-color: var(--accent-primary); box-shadow: 0 0 0 3px rgba(0,212,170,.1); }
+    .form-textarea::placeholder { color: var(--text-muted); }
+
+    .hint-box { background: rgba(0,212,170,.07); border: 1px solid rgba(0,212,170,.2); border-radius: 10px; padding: 14px 16px; font-size: .85rem; color: var(--text-secondary); line-height: 1.7; }
+    .hint-box code { font-family: 'JetBrains Mono', monospace; color: var(--accent-primary); }
+    .warn-box { background: rgba(245,158,11,.08); border: 1px solid rgba(245,158,11,.25); border-radius: 10px; padding: 14px 16px; font-size: .85rem; color: #fbbf24; margin-top: 12px; }
+
+    /* ── Preview step ────────────────────────────────── */
+    .video-wrapper { position: relative; background: #000; border-radius: 12px; overflow: hidden; margin-bottom: 8px; }
+    .video-wrapper video { width: 100%; max-height: 420px; display: block; }
+    .video-time-overlay {
+        position: absolute; bottom: 12px; right: 12px;
+        background: rgba(0,0,0,.75); color: #fff;
+        font-family: 'JetBrains Mono', monospace; font-size: .85rem;
+        padding: 4px 10px; border-radius: 6px; pointer-events: none;
+    }
+
+    /* ── Timeline ────────────────────────────────────── */
+    .timeline-wrap {
+        position: relative; width: 100%; height: 52px;
+        background: var(--bg-tertiary); border-radius: 10px;
+        cursor: pointer; margin: 16px 0;
+        border: 1px solid var(--border-color);
+        user-select: none;
+    }
+    .timeline-fill {
+        position: absolute; left: 0; top: 0; bottom: 0;
+        background: rgba(0,212,170,.18); border-radius: 10px 0 0 10px;
+        pointer-events: none; transition: width .1s linear;
+    }
+    .timeline-section {
+        position: absolute; top: 0; bottom: 0; pointer-events: none;
+    }
+    .timeline-section:nth-child(odd) { background: rgba(255,255,255,.025); }
+
+    .cut-marker {
+        position: absolute; top: -6px; bottom: -6px; width: 4px;
+        background: #f59e0b; border-radius: 2px;
+        cursor: ew-resize; transform: translateX(-2px); z-index: 10;
+        transition: background .15s, width .15s;
+    }
+    .cut-marker:hover, .cut-marker.dragging {
+        background: #fde68a; width: 6px; transform: translateX(-3px);
+    }
+    .cut-marker-label {
+        position: absolute; bottom: calc(100% + 10px); left: 50%;
+        transform: translateX(-50%);
+        background: #f59e0b; color: #000;
+        font-size: 10px; font-family: 'JetBrains Mono', monospace;
+        padding: 2px 7px; border-radius: 4px; white-space: nowrap;
+        pointer-events: none;
+    }
+    .cut-marker-label::after {
+        content: ''; position: absolute; top: 100%; left: 50%;
+        transform: translateX(-50%);
+        border: 4px solid transparent; border-top-color: #f59e0b;
+    }
+    .playhead {
+        position: absolute; top: -8px; bottom: -8px; width: 2px;
+        background: var(--accent-primary); pointer-events: none; z-index: 5;
+    }
+    .playhead-tri {
+        position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+        width: 0; height: 0;
+        border-left: 5px solid transparent; border-right: 5px solid transparent;
+        border-top: 7px solid var(--accent-primary);
+    }
+    .timeline-ticks { display: flex; justify-content: space-between; padding: 0 4px; }
+    .timeline-tick { font-size: 10px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+
+    /* ── Cut points list ─────────────────────────────── */
+    .cut-points-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .cut-points-header h4 { font-size: .9rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .5px; }
+
+    .cut-point-item {
+        display: flex; align-items: center; gap: 10px;
+        padding: 10px 14px; background: var(--bg-tertiary);
+        border: 1px solid var(--border-color); border-radius: 8px;
+        margin-bottom: 8px;
+    }
+    .cut-point-item:hover { border-color: rgba(0,212,170,.25); }
+    .cut-point-num { color: var(--text-muted); font-size: .8rem; min-width: 16px; font-family: 'JetBrains Mono', monospace; }
+    .cut-time-input {
+        flex: 1; padding: 6px 10px;
+        background: var(--bg-primary); border: 1px solid var(--border-color);
+        border-radius: 6px; color: var(--text-primary);
+        font-family: 'JetBrains Mono', monospace; font-size: .9rem;
+    }
+    .cut-time-input:focus { outline: none; border-color: var(--accent-primary); }
+    .cut-time-input.invalid { border-color: var(--error) !important; }
+
+    .btn-icon {
+        width: 30px; height: 30px; border: none; border-radius: 6px;
+        cursor: pointer; display: flex; align-items: center; justify-content: center;
+        font-size: .85rem; transition: all .15s; flex-shrink: 0;
+    }
+    .btn-goto { background: rgba(0,212,170,.1); color: var(--accent-primary); }
+    .btn-goto:hover { background: rgba(0,212,170,.25); }
+    .btn-remove { background: rgba(239,68,68,.1); color: var(--error); }
+    .btn-remove:hover { background: rgba(239,68,68,.25); }
+
+    .btn-add-cut {
+        width: 100%; padding: 10px; background: rgba(0,212,170,.07);
+        border: 1px dashed rgba(0,212,170,.3); border-radius: 8px;
+        color: var(--accent-primary); font-family: inherit; font-size: .9rem;
+        cursor: pointer; transition: all .2s;
+    }
+    .btn-add-cut:hover { background: rgba(0,212,170,.14); border-color: var(--accent-primary); }
+
+    /* ── Parts summary ───────────────────────────────── */
+    .parts-summary { margin-top: 24px; }
+    .parts-summary h4 { font-size: .9rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 12px; }
+    .part-row {
+        display: flex; align-items: center; gap: 12px;
+        padding: 8px 14px; border-bottom: 1px solid var(--border-color); font-size: .88rem;
+    }
+    .part-row:last-child { border-bottom: none; }
+    .part-badge { background: rgba(124,58,237,.2); color: #a78bfa; padding: 2px 8px; border-radius: 4px; font-size: .78rem; font-weight: 600; flex-shrink: 0; }
+    .part-time { flex: 1; color: var(--text-secondary); font-family: 'JetBrains Mono', monospace; font-size: .82rem; }
+    .part-dur { color: var(--accent-primary); font-family: 'JetBrains Mono', monospace; font-size: .82rem; font-weight: 600; }
+
+    /* ── Action row ──────────────────────────────────── */
+    .action-row { display: flex; justify-content: space-between; align-items: center; margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border-color); gap: 12px; }
+
+    /* ── Loading overlay ─────────────────────────────── */
+    .loading-overlay {
+        display: none; position: fixed; inset: 0;
+        background: rgba(10,10,15,.85); z-index: 999;
+        flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+    }
+    .loading-overlay.active { display: flex; }
+    .spinner { width: 48px; height: 48px; border: 4px solid var(--border-color); border-top-color: var(--accent-primary); border-radius: 50%; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { color: var(--text-primary); font-size: 1.1rem; }
+    .loading-sub { color: var(--text-muted); font-size: .85rem; }
+
+    /* ── Result step ─────────────────────────────────── */
+    .result-card { text-align: center; }
+    .success-icon { width: 72px; height: 72px; background: rgba(16,185,129,.15); border: 2px solid var(--success); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2rem; margin: 0 auto 20px; }
+    .success-title { font-size: 1.6rem; font-weight: 700; margin-bottom: 8px; }
+    .success-sub { color: var(--text-secondary); margin-bottom: 28px; }
+
+    .parts-table-wrap { text-align: left; margin: 24px 0; }
+    .parts-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .parts-table th { padding: 10px 14px; background: var(--bg-tertiary); color: var(--text-secondary); font-size: .8rem; text-transform: uppercase; letter-spacing: .5px; }
+    .parts-table td { padding: 10px 14px; border-bottom: 1px solid var(--border-color); }
+    .parts-table tr:last-child td { border-bottom: none; }
+    .parts-table .mono { font-family: 'JetBrains Mono', monospace; font-size: .85rem; }
+
+    .download-btn-wrap { margin: 24px 0; }
+    .result-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <a href="{{ url_for('index') }}" class="back-link">← Voltar ao Menu</a>
+    <h1 class="page-title">✂️ Cortar Vídeo</h1>
+    <p class="page-description">Divida um vídeo longo em várias partes definindo os pontos de corte</p>
+</div>
+
+<!-- Step indicator -->
+<div class="steps">
+    <div class="step {% if step == 'upload' %}active{% elif step in ['preview','result'] %}completed{% endif %}">
+        <div class="step-number">{% if step in ['preview','result'] %}✓{% else %}1{% endif %}</div>
+        <div class="step-label">Selecionar</div>
+    </div>
+    <div class="step-line {% if step in ['preview','result'] %}completed{% endif %}"></div>
+    <div class="step {% if step == 'preview' %}active{% elif step == 'result' %}completed{% endif %}">
+        <div class="step-number">{% if step == 'result' %}✓{% else %}2{% endif %}</div>
+        <div class="step-label">Visualizar</div>
+    </div>
+    <div class="step-line {% if step == 'result' %}completed{% endif %}"></div>
+    <div class="step {% if step == 'result' %}active{% endif %}">
+        <div class="step-number">3</div>
+        <div class="step-label">Resultado</div>
+    </div>
+</div>
+
+<!-- ─────────────────────────────────────────────────── STEP 1: UPLOAD -->
+{% if step == 'upload' %}
+<div class="card main-card">
+
+    {% if not ffmpeg_ok %}
+    <div class="warn-box" style="margin-bottom:20px;">
+        ⚠️ <strong>FFmpeg não encontrado.</strong> Instale o FFmpeg e adicione-o ao PATH do sistema.
+        <br>Download: <code>https://ffmpeg.org/download.html</code>
+    </div>
+    {% endif %}
+
+    <form action="{{ url_for('cut_video_upload') }}" method="post" enctype="multipart/form-data" id="uploadForm">
+        <div class="upload-grid">
+            <!-- Vídeo -->
+            <div>
+                <div class="form-group">
+                    <label class="form-label">Arquivo de vídeo</label>
+                    <div class="file-upload" id="dropZone">
+                        <input type="file" name="file" id="fileInput" accept="video/*" required>
+                        <div class="file-upload-icon">🎬</div>
+                        <div class="file-upload-text" id="fileLabel">Arraste o vídeo ou clique para selecionar</div>
+                        <div class="file-upload-hint">MP4, MOV, AVI, MKV, WebM — máx. 500 MB</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Timestamps -->
+            <div>
+                <div class="form-group">
+                    <label class="form-label">Pontos de corte <span style="color:var(--text-muted);font-weight:400">(um por linha)</span></label>
+                    <textarea name="timestamps" class="form-textarea" rows="9"
+                        placeholder="00:00:07,433&#10;00:00:15,666&#10;00:01:31,200&#10;00:03:10,700"
+                        spellcheck="false">{{ timestamps_text or '' }}</textarea>
+                </div>
+                <div class="hint-box">
+                    Formato: <code>HH:MM:SS,mmm</code><br>
+                    Cole vários de uma vez com <kbd>Ctrl+V</kbd>.<br>
+                    N pontos → N+1 partes geradas.
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:24px;text-align:center;">
+            <button type="submit" class="btn btn-primary btn-lg" {% if not ffmpeg_ok %}disabled{% endif %}>
+                📂 Carregar e Visualizar
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- ─────────────────────────────────────────────────── STEP 2: PREVIEW -->
+{% elif step == 'preview' %}
+<div class="card main-card">
+
+    <!-- Vídeo -->
+    <div class="video-wrapper">
+        <video id="videoPlayer" controls preload="metadata">
+            <source src="{{ url_for('cut_video_stream') }}" type="{{ video_mime }}">
+            Seu navegador não suporta reprodução de vídeo.
+        </video>
+        <div class="video-time-overlay" id="videoTimeOverlay">00:00:00,000</div>
+    </div>
+
+    <!-- Timeline -->
+    <div class="timeline-wrap" id="timeline">
+        <div class="timeline-fill" id="timelineFill"></div>
+        <div id="timelineSections"></div>
+        <div id="timelineMarkers"></div>
+        <div class="playhead" id="playhead">
+            <div class="playhead-tri"></div>
+        </div>
+    </div>
+
+    <!-- Ticks -->
+    <div class="timeline-ticks" id="timelineTicks"></div>
+
+    <!-- Botão adicionar corte -->
+    <div style="margin:16px 0 24px;">
+        <button class="btn-add-cut" onclick="addCutAtCurrentTime()">
+            ＋ Adicionar corte no tempo atual
+        </button>
+    </div>
+
+    <!-- Lista de cortes -->
+    <div class="cut-points-header">
+        <h4 id="cutCountLabel">Pontos de corte</h4>
+        <span style="color:var(--text-muted);font-size:.85rem" id="partsCountLabel"></span>
+    </div>
+    <div id="cutPointsList"></div>
+
+    <!-- Sumário de partes -->
+    <div class="parts-summary">
+        <h4>Partes que serão geradas</h4>
+        <div class="card" style="padding:0;overflow:hidden;" id="partsSummary"></div>
+    </div>
+
+    <!-- Formulário de processamento -->
+    <form action="{{ url_for('cut_video_process') }}" method="post" id="processForm">
+        <input type="hidden" name="timestamps" id="timestampsHidden">
+        <div class="action-row">
+            <a href="{{ url_for('cut_video') }}" class="btn btn-secondary">← Cancelar</a>
+            <button type="button" class="btn btn-primary btn-lg" onclick="submitProcess()">
+                ✂️ Processar Cortes
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- Loading overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner"></div>
+    <div class="loading-text">Cortando o vídeo...</div>
+    <div class="loading-sub">Isso pode levar alguns minutos dependendo do tamanho</div>
+</div>
+
+<!-- ─────────────────────────────────────────────────── STEP 3: RESULT -->
+{% elif step == 'result' %}
+<div class="card main-card result-card">
+    <div class="success-icon">✓</div>
+    <h2 class="success-title">Vídeo cortado com sucesso!</h2>
+    <p class="success-sub">{{ result.parts | length }} partes geradas a partir de <strong>{{ result.original_filename }}</strong></p>
+
+    <div class="parts-table-wrap">
+        <table class="parts-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Arquivo</th>
+                    <th>Início</th>
+                    <th>Fim</th>
+                    <th>Duração</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in result.parts %}
+                <tr>
+                    <td>{{ loop.index }}</td>
+                    <td class="mono">{{ p.name }}</td>
+                    <td class="mono">{{ p.start_str }}</td>
+                    <td class="mono">{{ p.end_str }}</td>
+                    <td class="mono" style="color:var(--accent-primary)">{{ p.duration_str }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="download-btn-wrap">
+        <a href="{{ url_for('cut_video_download') }}" class="btn btn-primary btn-lg">
+            ⬇️ Baixar ZIP com todas as partes
+        </a>
+    </div>
+
+    <div class="result-actions">
+        <a href="{{ url_for('cut_video') }}" class="btn btn-secondary">✂️ Cortar outro vídeo</a>
+        <a href="{{ url_for('index') }}" class="btn btn-secondary">← Menu Principal</a>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block extra_js %}
+{% if step == 'upload' %}
+<script>
+    const fileInput = document.getElementById('fileInput');
+    const fileLabel = document.getElementById('fileLabel');
+    const dropZone  = document.getElementById('dropZone');
+
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files[0]) fileLabel.textContent = fileInput.files[0].name;
+    });
+
+    ['dragover','dragenter'].forEach(e => dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.add('dragover'); }));
+    ['dragleave','drop'].forEach(e => dropZone.addEventListener(e, () => dropZone.classList.remove('dragover')));
+    dropZone.addEventListener('drop', ev => {
+        ev.preventDefault();
+        const f = ev.dataTransfer.files[0];
+        if (f) { fileInput.files = ev.dataTransfer.files; fileLabel.textContent = f.name; }
+    });
+</script>
+{% endif %}
+
+{% if step == 'preview' %}
+<script>
+    // ── Dados vindos do servidor ─────────────────────────────────
+    const VIDEO_DURATION   = {{ video_info.duration }};
+    const INITIAL_CUTS     = {{ initial_cuts | tojson }};   // lista de segundos
+    const VIDEO_STEM       = {{ video_stem | tojson }};
+
+    // ── Estado ───────────────────────────────────────────────────
+    let cutPoints   = [...INITIAL_CUTS];
+    let isDragging  = false;
+    let dragIdx     = -1;
+
+    // ── DOM refs ──────────────────────────────────────────────────
+    const video       = document.getElementById('videoPlayer');
+    const timeline    = document.getElementById('timeline');
+    const fill        = document.getElementById('timelineFill');
+    const markersDiv  = document.getElementById('timelineMarkers');
+    const sectionsDiv = document.getElementById('timelineSections');
+    const playhead    = document.getElementById('playhead');
+    const overlay     = document.getElementById('videoTimeOverlay');
+
+    // ── Utilitários de tempo ──────────────────────────────────────
+    function pad2(n)  { return String(Math.floor(n)).padStart(2, '0'); }
+    function pad3(n)  { return String(Math.floor(n)).padStart(3, '0'); }
+
+    function fmtTime(s) {
+        s = Math.max(0, s);
+        const h  = Math.floor(s / 3600);
+        const m  = Math.floor((s % 3600) / 60);
+        const sc = Math.floor(s % 60);
+        const ms = Math.round((s - Math.floor(s)) * 1000);
+        return `${pad2(h)}:${pad2(m)}:${pad2(sc)},${pad3(ms >= 1000 ? 999 : ms)}`;
+    }
+
+    function parseTs(str) {
+        const m = str.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})$/);
+        if (!m) throw new Error('Formato inválido');
+        return +m[1]*3600 + +m[2]*60 + +m[3] + +m[4]/1000;
+    }
+
+    // ── Posição ───────────────────────────────────────────────────
+    function toPct(t)   { return (t / VIDEO_DURATION) * 100; }
+    function fromClientX(cx) {
+        const r = timeline.getBoundingClientRect();
+        const x = Math.max(0, Math.min(r.width, cx - r.left));
+        return (x / r.width) * VIDEO_DURATION;
+    }
+
+    // ── Renderização ──────────────────────────────────────────────
+    function render() {
+        renderMarkers();
+        renderSections();
+        renderCutList();
+        renderPartsSummary();
+        updateCountLabels();
+    }
+
+    function renderMarkers() {
+        markersDiv.innerHTML = '';
+        cutPoints.forEach((t, i) => {
+            const el = document.createElement('div');
+            el.className = 'cut-marker';
+            el.style.left = toPct(t) + '%';
+
+            const lbl = document.createElement('div');
+            lbl.className = 'cut-marker-label';
+            lbl.textContent = fmtTime(t);
+            el.appendChild(lbl);
+
+            el.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); startDrag(i); });
+            el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); startDrag(i); }, { passive: false });
+            markersDiv.appendChild(el);
+        });
+    }
+
+    function renderSections() {
+        sectionsDiv.innerHTML = '';
+        const pts = [0, ...cutPoints, VIDEO_DURATION];
+        for (let i = 0; i < pts.length - 1; i++) {
+            const d = document.createElement('div');
+            d.className = 'timeline-section';
+            d.style.left  = toPct(pts[i]) + '%';
+            d.style.width = toPct(pts[i+1] - pts[i]) + '%';
+            sectionsDiv.appendChild(d);
+        }
+    }
+
+    function renderCutList() {
+        const list = document.getElementById('cutPointsList');
+        list.innerHTML = '';
+        cutPoints.forEach((t, i) => {
+            const row = document.createElement('div');
+            row.className = 'cut-point-item';
+            row.innerHTML = `
+                <span class="cut-point-num">${i + 1}</span>
+                <input type="text" class="cut-time-input" value="${fmtTime(t)}" data-idx="${i}" spellcheck="false">
+                <button class="btn-icon btn-goto" title="Ir para este ponto" onclick="gotoMarker(${i})">⏩</button>
+                <button class="btn-icon btn-remove" title="Remover corte" onclick="removeMarker(${i})">✕</button>
+            `;
+            const inp = row.querySelector('input');
+            inp.addEventListener('change', () => updateFromInput(inp));
+            inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); updateFromInput(inp); } });
+            list.appendChild(row);
+        });
+    }
+
+    function renderPartsSummary() {
+        const wrap = document.getElementById('partsSummary');
+        wrap.innerHTML = '';
+        const pts = [0, ...cutPoints, VIDEO_DURATION];
+        for (let i = 0; i < pts.length - 1; i++) {
+            const dur = pts[i+1] - pts[i];
+            const row = document.createElement('div');
+            row.className = 'part-row';
+            row.innerHTML = `
+                <span class="part-badge">Parte ${i + 1}</span>
+                <span class="part-time">${fmtTime(pts[i])} → ${fmtTime(pts[i+1])}</span>
+                <span class="part-dur">${fmtTime(dur)}</span>
+            `;
+            wrap.appendChild(row);
+        }
+    }
+
+    function updateCountLabels() {
+        document.getElementById('cutCountLabel').textContent = `Pontos de corte (${cutPoints.length})`;
+        document.getElementById('partsCountLabel').textContent = `${cutPoints.length + 1} partes serão geradas`;
+    }
+
+    function buildTicks() {
+        const wrap = document.getElementById('timelineTicks');
+        wrap.innerHTML = '';
+        const N = Math.min(8, Math.ceil(VIDEO_DURATION / 30));
+        for (let i = 0; i <= N; i++) {
+            const t = (i / N) * VIDEO_DURATION;
+            const sp = document.createElement('span');
+            sp.className = 'timeline-tick';
+            sp.textContent = fmtTime(t);
+            wrap.appendChild(sp);
+        }
+    }
+
+    // ── Drag ─────────────────────────────────────────────────────
+    function startDrag(idx) {
+        isDragging = true;
+        dragIdx    = idx;
+        document.querySelectorAll('.cut-marker')[idx]?.classList.add('dragging');
+    }
+
+    function moveDrag(cx) {
+        if (!isDragging || dragIdx < 0) return;
+        const newT = Math.max(0.001, Math.min(VIDEO_DURATION - 0.001, fromClientX(cx)));
+        cutPoints[dragIdx] = newT;
+        render();
+    }
+
+    function endDrag() {
+        if (!isDragging) return;
+        isDragging = false;
+        cutPoints.sort((a, b) => a - b);
+        dragIdx = -1;
+        render();
+    }
+
+    document.addEventListener('mousemove', e => moveDrag(e.clientX));
+    document.addEventListener('mouseup',   () => endDrag());
+    document.addEventListener('touchmove', e => { if (isDragging) { e.preventDefault(); moveDrag(e.touches[0].clientX); } }, { passive: false });
+    document.addEventListener('touchend',  () => endDrag());
+
+    // ── Timeline click → seek ──────────────────────────────────
+    timeline.addEventListener('click', e => {
+        if (isDragging) return;
+        video.currentTime = fromClientX(e.clientX);
+    });
+
+    // ── Playhead atualização ───────────────────────────────────
+    function updatePlayhead() {
+        if (VIDEO_DURATION > 0) {
+            const pct = (video.currentTime / VIDEO_DURATION) * 100;
+            playhead.style.left = pct + '%';
+            fill.style.width    = pct + '%';
+            overlay.textContent = fmtTime(video.currentTime);
+        }
+        requestAnimationFrame(updatePlayhead);
+    }
+    requestAnimationFrame(updatePlayhead);
+
+    // ── Ações ─────────────────────────────────────────────────
+    function addCutAtCurrentTime() {
+        const t = video.currentTime;
+        cutPoints.push(Math.max(0.001, Math.min(VIDEO_DURATION - 0.001, t)));
+        cutPoints.sort((a, b) => a - b);
+        render();
+    }
+
+    function gotoMarker(idx) {
+        video.currentTime = cutPoints[idx];
+    }
+
+    function removeMarker(idx) {
+        cutPoints.splice(idx, 1);
+        render();
+    }
+
+    function updateFromInput(inp) {
+        const idx = parseInt(inp.dataset.idx);
+        try {
+            const t = parseTs(inp.value);
+            if (t <= 0 || t >= VIDEO_DURATION) throw new Error('Fora do intervalo');
+            cutPoints[idx] = t;
+            inp.classList.remove('invalid');
+            cutPoints.sort((a, b) => a - b);
+            render();
+        } catch {
+            inp.classList.add('invalid');
+        }
+    }
+
+    function submitProcess() {
+        if (cutPoints.length === 0) {
+            alert('Adicione pelo menos um ponto de corte.');
+            return;
+        }
+        const tsText = cutPoints.map(t => fmtTime(t)).join('\n');
+        document.getElementById('timestampsHidden').value = tsText;
+        document.getElementById('loadingOverlay').classList.add('active');
+        document.getElementById('processForm').submit();
+    }
+
+    // ── Init ───────────────────────────────────────────────────
+    buildTicks();
+    render();
+</script>
+{% endif %}
+{% endblock %}

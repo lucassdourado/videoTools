@@ -10,6 +10,9 @@ from pathlib import Path
 from flask import Flask, render_template, request, redirect, url_for, flash, send_file, session, jsonify
 from werkzeug.utils import secure_filename
 
+import re
+import mimetypes
+
 from utils.wfp_handler import WFPHandler
 from utils.timeline_editor import TimelineEditor
 from utils.srt_parser import SRTParser
@@ -18,6 +21,10 @@ from utils.pdf_converter import PDFConverter
 from utils.text_to_srt import text_to_srt_with_stats
 from utils.srt_to_txt import srt_to_flowing_txt
 from utils.srt_adjusted import merge_srt_by_char_limit
+from utils.video_cutter import (
+    check_ffmpeg, get_video_info, parse_timestamps_text,
+    format_timestamp, cut_video, zip_output_files,
+)
 
 app = Flask(__name__)
 app.secret_key = 'filmora-editor-secret-key-change-in-production'
@@ -27,6 +34,7 @@ UPLOAD_FOLDER = tempfile.mkdtemp(prefix="videos_tools_")
 ALLOWED_EXTENSIONS_WFP = {'wfp'}
 ALLOWED_EXTENSIONS_PDF = {'pdf'}
 ALLOWED_EXTENSIONS_SRT = {'srt'}
+ALLOWED_EXTENSIONS_VIDEO = {'mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v', 'flv', 'wmv', 'mpeg', 'mpg', '3gp'}
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024  # 500MB max
 
@@ -107,6 +115,14 @@ def index():
             'icon': '✂️',
             'url': url_for('srt_adjusted'),
             'category': 'Conversão'
+        },
+        {
+            'id': 'cut_video',
+            'name': 'Cortar Vídeo',
+            'description': 'Divide um vídeo longo em partes definindo os pontos de corte com preview interativo',
+            'icon': '🎞️',
+            'url': url_for('cut_video'),
+            'category': 'Vídeo'
         },
     ]
     return render_template('index.html', menu_items=menu_items)
@@ -824,6 +840,217 @@ def srt_adjusted():
         char_limit=char_limit,
         original_count=original_count,
         merged_count=merged_count,
+    )
+
+
+# =============================================================================
+# ROTINA: Cortar Vídeo
+# =============================================================================
+
+def _serve_video_with_range(video_path: str):
+    """Serve um arquivo de vídeo com suporte a Range requests (necessário para seeking no HTML5)."""
+    file_size = os.path.getsize(video_path)
+    ext = Path(video_path).suffix.lower()
+    mime = mimetypes.guess_type(video_path)[0] or 'video/mp4'
+
+    range_header = request.headers.get('Range')
+
+    def stream_file(start, end):
+        with open(video_path, 'rb') as f:
+            f.seek(start)
+            remaining = end - start + 1
+            chunk = 65536
+            while remaining > 0:
+                data = f.read(min(chunk, remaining))
+                if not data:
+                    break
+                remaining -= len(data)
+                yield data
+
+    if not range_header:
+        from flask import Response
+        resp = Response(stream_file(0, file_size - 1), status=200, mimetype=mime, direct_passthrough=True)
+        resp.headers['Content-Length'] = file_size
+        resp.headers['Accept-Ranges'] = 'bytes'
+        return resp
+
+    m = re.search(r'bytes=(\d*)-(\d*)', range_header)
+    byte1 = int(m.group(1)) if m.group(1) else 0
+    byte2 = int(m.group(2)) if m.group(2) else file_size - 1
+    byte2 = min(byte2, file_size - 1)
+    length = byte2 - byte1 + 1
+
+    from flask import Response
+    resp = Response(stream_file(byte1, byte2), status=206, mimetype=mime, direct_passthrough=True)
+    resp.headers['Content-Range']  = f'bytes {byte1}-{byte2}/{file_size}'
+    resp.headers['Accept-Ranges']  = 'bytes'
+    resp.headers['Content-Length'] = length
+    return resp
+
+
+@app.route('/cortar-video', methods=['GET'])
+def cut_video():
+    """Página inicial — upload do vídeo e timestamps."""
+    for k in ('cut_video_path', 'cut_video_info', 'cut_video_stem', 'cut_video_ext',
+              'cut_initial_cuts', 'cut_zip_path', 'cut_zip_filename', 'cut_parts_info',
+              'cut_video_mime'):
+        session.pop(k, None)
+    return render_template('cortar_video.html', step='upload', ffmpeg_ok=check_ffmpeg())
+
+
+@app.route('/cortar-video/upload', methods=['POST'])
+def cut_video_upload():
+    """Salva o vídeo e valida os timestamps, redireciona para preview."""
+    if 'file' not in request.files:
+        flash('Nenhum arquivo selecionado.', 'error')
+        return redirect(url_for('cut_video'))
+
+    file = request.files['file']
+    if file.filename == '':
+        flash('Nenhum arquivo selecionado.', 'error')
+        return redirect(url_for('cut_video'))
+
+    if not allowed_file(file.filename, ALLOWED_EXTENSIONS_VIDEO):
+        flash('Formato não suportado. Use MP4, MOV, AVI, MKV ou WebM.', 'error')
+        return redirect(url_for('cut_video'))
+
+    timestamps_raw = request.form.get('timestamps', '').strip()
+    if not timestamps_raw:
+        flash('Informe pelo menos um ponto de corte.', 'error')
+        return redirect(url_for('cut_video'))
+
+    if not check_ffmpeg():
+        flash('FFmpeg não encontrado. Instale o FFmpeg e adicione ao PATH.', 'error')
+        return redirect(url_for('cut_video'))
+
+    try:
+        cut_times = parse_timestamps_text(timestamps_raw)
+    except ValueError as e:
+        flash(f'Erro nos timestamps: {e}', 'error')
+        return redirect(url_for('cut_video'))
+
+    try:
+        session_id  = os.urandom(8).hex()
+        session_dir = Path(UPLOAD_FOLDER) / session_id
+        session_dir.mkdir(parents=True, exist_ok=True)
+
+        filename = secure_filename(file.filename)
+        video_path = session_dir / filename
+        file.save(video_path)
+
+        info = get_video_info(str(video_path))
+
+        # Filtrar cortes fora do range do vídeo
+        cut_times = [t for t in cut_times if 0 < t < info['duration']]
+        if not cut_times:
+            flash('Todos os timestamps estão fora da duração do vídeo.', 'error')
+            return redirect(url_for('cut_video'))
+
+        ext  = Path(filename).suffix.lower()
+        stem = Path(filename).stem
+        mime = mimetypes.guess_type(filename)[0] or 'video/mp4'
+
+        session['cut_video_path']  = str(video_path)
+        session['cut_video_info']  = info
+        session['cut_video_stem']  = stem
+        session['cut_video_ext']   = ext
+        session['cut_video_mime']  = mime
+        session['cut_initial_cuts'] = cut_times
+
+        return render_template(
+            'cortar_video.html',
+            step='preview',
+            video_info=info,
+            video_mime=mime,
+            video_stem=stem,
+            initial_cuts=cut_times,
+        )
+
+    except RuntimeError as e:
+        flash(f'Erro ao ler o vídeo: {e}', 'error')
+        return redirect(url_for('cut_video'))
+    except Exception as e:
+        flash(f'Erro inesperado: {e}', 'error')
+        return redirect(url_for('cut_video'))
+
+
+@app.route('/cortar-video/video')
+def cut_video_stream():
+    """Transmite o vídeo com suporte a Range requests para o player HTML5."""
+    video_path = session.get('cut_video_path', '')
+    if not video_path or not Path(video_path).exists():
+        return 'Vídeo não encontrado', 404
+    return _serve_video_with_range(video_path)
+
+
+@app.route('/cortar-video/process', methods=['POST'])
+def cut_video_process():
+    """Executa os cortes via FFmpeg e empacota em ZIP."""
+    video_path = session.get('cut_video_path', '')
+    if not video_path or not Path(video_path).exists():
+        flash('Sessão expirada. Faça o upload novamente.', 'error')
+        return redirect(url_for('cut_video'))
+
+    timestamps_raw = request.form.get('timestamps', '').strip()
+    if not timestamps_raw:
+        flash('Nenhum timestamp recebido.', 'error')
+        return redirect(url_for('cut_video'))
+
+    try:
+        cut_times = parse_timestamps_text(timestamps_raw)
+    except ValueError as e:
+        flash(f'Timestamps inválidos: {e}', 'error')
+        return redirect(url_for('cut_video'))
+
+    try:
+        info  = session['cut_video_info']
+        stem  = session['cut_video_stem']
+        ext   = session['cut_video_ext']
+
+        # Filtrar cortes fora do range
+        cut_times = [t for t in cut_times if 0 < t < info['duration']]
+
+        output_dir = Path(video_path).parent
+        parts = cut_video(video_path, cut_times, str(output_dir), stem, ext)
+
+        zip_name = f"{stem}_cortes.zip"
+        zip_path = str(output_dir / zip_name)
+        zip_output_files(parts, zip_path)
+
+        session['cut_zip_path']     = zip_path
+        session['cut_zip_filename'] = zip_name
+        session['cut_parts_info']   = parts
+
+        return render_template(
+            'cortar_video.html',
+            step='result',
+            result={
+                'parts': parts,
+                'original_filename': Path(video_path).name,
+            },
+        )
+
+    except RuntimeError as e:
+        flash(f'Erro ao processar: {e}', 'error')
+        return redirect(url_for('cut_video'))
+    except Exception as e:
+        flash(f'Erro inesperado: {e}', 'error')
+        return redirect(url_for('cut_video'))
+
+
+@app.route('/cortar-video/download')
+def cut_video_download():
+    """Download do ZIP com as partes cortadas."""
+    zip_path = session.get('cut_zip_path', '')
+    if not zip_path or not Path(zip_path).exists():
+        flash('Arquivo não encontrado. Processe o vídeo novamente.', 'error')
+        return redirect(url_for('cut_video'))
+
+    return send_file(
+        zip_path,
+        as_attachment=True,
+        download_name=session.get('cut_zip_filename', 'cortes.zip'),
+        mimetype='application/zip',
     )
 
 
